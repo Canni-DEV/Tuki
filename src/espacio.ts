@@ -46,8 +46,9 @@ function conSombras(contenido: THREE.Box3, foco?: THREE.Vector3) {
   return limites
 }
 
-// Bounds in table coordinates, including the shadow cast onto the floor.
-function limitesVisibles(grupo: THREE.Group, oscuro: boolean) {
+// Measure the meshes once in table coordinates. The sun and the local lamp
+// project different footprints onto the floor.
+function limitesDeParada(grupo: THREE.Group, oscuro: boolean) {
   grupo.updateWorldMatrix(true, true)
   const limites = new THREE.Box3(), parte = new THREE.Box3()
   grupo.traverseVisible(objeto => {
@@ -57,7 +58,8 @@ function limitesVisibles(grupo: THREE.Group, oscuro: boolean) {
     limites.union(parte.copy(geometria.boundingBox!).applyMatrix4(objeto.matrixWorld))
   })
   limites.translate(grupo.position.clone().negate())
-  return conSombras(limites, oscuro ? focoNocturno(limites) : undefined)
+  const sol = conSombras(limites)
+  return { sol, visibles: oscuro ? conSombras(limites, focoNocturno(limites)) : sol }
 }
 
 // Scale the travel vector until the other table clears at least one edge of this framing.
@@ -281,24 +283,30 @@ export class Espacio {
     this.scene.add(destino.grupo)
     mesa?.dibujar(armado?.piezas ?? [], null, [], null, undefined, armado?.conexiones)
     const hasta = this.encuadreInicial()
-    if (!existente && !misma) {
-      const paso = posicionGrilla(id).sub(posicionGrilla(origen.id))
-      const aspecto = this.width / this.height
-      const local = { ...desde, centro: desde.centro.clone().sub(origen.grupo.position) }
-      const limitesDestino = limitesVisibles(destino.grupo, this.noche), limitesOrigen = limitesVisibles(origen.grupo, this.noche)
-      const separar = () => Math.max(1, escalaParaSalir(local, limitesDestino, paso, aspecto, this.proyeccion),
-        escalaParaSalir(hasta, limitesOrigen, paso.clone().negate(), aspecto, this.proyeccion))
-      let escala = separar()
-      // Below the horizon, a table travelling straight away can stay in view
-      // forever. Choose a lateral travel direction without changing the camera.
-      for (let i=0; !Number.isFinite(escala) && i<3; i++) {
-        paso.applyAxisAngle(new THREE.Vector3(0,1,0),Math.PI/2); escala = separar()
+    if (this.salida) {
+      const entrada = limitesDeParada(destino.grupo, this.noche)
+      const salida = limitesDeParada(this.salida.grupo, this.noche)
+      if (!existente && !misma) {
+        const paso = posicionGrilla(id).sub(posicionGrilla(origen.id))
+        const aspecto = this.width / this.height
+        const local = { ...desde, centro: desde.centro.clone().sub(origen.grupo.position) }
+        const separar = () => Math.max(1, escalaParaSalir(local, entrada.visibles, paso, aspecto, this.proyeccion),
+          escalaParaSalir(hasta, salida.visibles, paso.clone().negate(), aspecto, this.proyeccion))
+        let escala = separar()
+        // Below the horizon, a table travelling straight away can stay in view
+        // forever. Choose a lateral travel direction without changing the camera.
+        for (let i=0; !Number.isFinite(escala) && i<3; i++) {
+          paso.applyAxisAngle(new THREE.Vector3(0,1,0),Math.PI/2); escala = separar()
+        }
+        baseDestino.addScaledVector(paso, escala)
       }
-      baseDestino.addScaledVector(paso, escala)
+      this.salida.grupo.position.sub(baseDestino)
+      salida.sol.translate(this.salida.grupo.position)
+      const conjunto = entrada.sol.clone().union(salida.sol)
+      this.encuadrarSol(conjunto.getCenter(new THREE.Vector3()), alcanceLuz(conjunto), [entrada.sol, salida.sol])
     }
     // Rebase both camera and departure by the same amount. Gameplay stays at local (0, 0, 0).
     desde.centro.sub(baseDestino)
-    this.salida?.grupo.position.sub(baseDestino)
     for (const p of presentes) if (p !== this.salida && p !== destino) this.retirar(p)
     this.aplicar(desde)
     this.scene.updateMatrixWorld(true)
@@ -317,14 +325,17 @@ export class Espacio {
       })
     } else {
       this.aplicar(hasta)
+      this.terminarEncuadre()
     }
     if (solicitud !== this.solicitud) return
+    return mesa
+  }
+
+  private terminarEncuadre() {
     this.lista = true
     if (this.salida) this.retirar(this.salida)
     this.salida = undefined
     this.actualizarLuz()
-    this.invalidar()
-    return mesa
   }
 
   private calentarDestino(vista: Vista, muestras?: THREE.Group) {
@@ -402,8 +413,11 @@ export class Espacio {
     const centro = this.vista.centro
     configurarCamara(this.camera, this.vista, this.width, this.height)
     if (!this.activa || this.encuadre !== 'juego' || this.viaje) {
-      this.luz.target.position.copy(centro)
-      this.luz.position.copy(centro).addScaledVector(direccionSol, this.distanciaLuz/direccionSol.length())
+      // The two-table shadow map stays fixed through warm-up, motion and interruptions.
+      if (!this.salida) {
+        this.luz.target.position.copy(centro)
+        this.luz.position.copy(centro).addScaledVector(direccionSol, this.distanciaLuz/direccionSol.length())
+      }
       this.posicionarNocturna(centro, Math.max(1.35, this.distanciaLuz))
     }
     // Fill has a fixed direction in the room, independent of camera orbit or travel.
@@ -487,23 +501,35 @@ export class Espacio {
     camara.updateProjectionMatrix()
   }
 
+  private encuadrarSol(centro: THREE.Vector3, distancia: number, coberturas: THREE.Box3[]) {
+    this.luz.target.position.copy(centro)
+    this.luz.position.copy(centro).addScaledVector(direccionSol, distancia / direccionSol.length())
+    const cam = this.luz.shadow.camera
+    cam.position.copy(this.luz.position); cam.lookAt(centro); cam.updateMatrixWorld(true)
+    // Project each footprint separately to keep a diagonal trip's map tight.
+    const luz = new THREE.Box3().setFromPoints(coberturas.flatMap(esquinas).map(p => p.applyMatrix4(cam.matrixWorldInverse)))
+    Object.assign(cam, { left: luz.min.x-.03, right: luz.max.x+.03, bottom: luz.min.y-.03, top: luz.max.y+.03,
+      near: Math.max(.001, -luz.max.z-.03), far: Math.max(.1, -luz.min.z+.03) })
+    cam.updateProjectionMatrix()
+  }
+
   actualizarLuz() {
     const contenido = this.activa?.contenidoCamara
     if (!contenido || contenido.isEmpty()) {
       this.distanciaLuz = direccionSol.length()
-      this.luz.target.position.copy(this.vista.centro)
-      this.luz.position.copy(this.vista.centro).add(direccionSol)
       this.posicionarNocturna(this.vista.centro, 1.35)
-      Object.assign(this.luz.shadow.camera, { left: -.48, right: .48, top: .39, bottom: -.39, near: .02, far: 1.7 })
-      this.luz.shadow.camera.updateProjectionMatrix()
+      if (!this.salida) {
+        this.luz.target.position.copy(this.vista.centro)
+        this.luz.position.copy(this.vista.centro).add(direccionSol)
+        Object.assign(this.luz.shadow.camera, { left: -.48, right: .48, top: .39, bottom: -.39, near: .02, far: 1.7 })
+        this.luz.shadow.camera.updateProjectionMatrix()
+      }
       this.invalidar()
       return
     }
     const centro = contenido.getCenter(new THREE.Vector3())
     const alcance = alcanceLuz(contenido)
     this.distanciaLuz = alcance
-    this.luz.target.position.copy(centro)
-    this.luz.position.copy(centro).addScaledVector(direccionSol.clone().normalize(), alcance)
     this.posicionarNocturna(centro, alcance)
     const sombra = this.nocturna.shadow, perspectiva = sombra.camera
     perspectiva.position.copy(this.nocturna.position)
@@ -516,13 +542,7 @@ export class Espacio {
     perspectiva.near = Math.max(.02, Math.min(...puntos.map(p => -p.z)) - .03)
     perspectiva.far = Math.max(...puntos.map(p => -p.z)) + .03
     this.ajustarProfundidadNocturna(alcance)
-    const cam = this.luz.shadow.camera
-    cam.position.copy(this.luz.position); cam.lookAt(centro); cam.updateMatrixWorld(true)
-    const cobertura = conSombras(contenido)
-    const luz = new THREE.Box3().setFromPoints(esquinas(cobertura).map(p => p.applyMatrix4(cam.matrixWorldInverse)))
-    Object.assign(cam, { left: luz.min.x-.03, right: luz.max.x+.03, bottom: luz.min.y-.03, top: luz.max.y+.03,
-      near: Math.max(.001, -luz.max.z-.03), far: Math.max(.1, -luz.min.z+.03) })
-    cam.updateProjectionMatrix()
+    if (!this.salida) this.encuadrarSol(centro, alcance, [conSombras(contenido)])
     this.invalidar()
   }
   private resize() {
@@ -574,7 +594,11 @@ export class Espacio {
         alto: THREE.MathUtils.lerp(viaje.desde.alto, viaje.hasta.alto, k) + subida,
         azimut: viaje.desde.azimut + Math.atan2(Math.sin(viaje.hasta.azimut-viaje.desde.azimut), Math.cos(viaje.hasta.azimut-viaje.desde.azimut))*k,
         elevacion: THREE.MathUtils.lerp(viaje.desde.elevacion, viaje.hasta.elevacion, k) + subida })
-      if (u === 1) { this.viaje = undefined; viaje.fin() }
+      if (u === 1) {
+        this.viaje = undefined
+        this.terminarEncuadre()
+        viaje.fin()
+      }
     }
     if (this.actual === this.portada && this.fila.length && !this.finCaida) {
       this.inicioCaida ??= t

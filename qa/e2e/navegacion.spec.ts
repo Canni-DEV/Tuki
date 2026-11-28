@@ -1,5 +1,5 @@
 import { test, expect } from './entorno'
-import type { Mesh, Scene } from 'three'
+import type { DirectionalLight, Mesh, Scene, Vector3 } from 'three'
 
 // Windows CDP can omit the compatibility click after an injected touch drag,
 // including headless Chromium. Keep the drawing gestures tactile; use mouse
@@ -29,7 +29,7 @@ test('la llegada a la mesa 05 deja fuera de cuadro el origen y solo dibuja las d
   await page.setViewportSize({ width:1913, height:946 })
   await page.addInitScript(() => {
     window.tukiPrueba.sembrar({
-      completados:['recta','curva','libro','taza','vuelta','bajada','subibaja','salto','recepcion','puerta','disparo','puente','espera','saltos','contrapeso','mate'], audio:false, movimiento:'completo'
+      completados:['recta','curva','libro','taza','vuelta','bajada','subibaja','salto','recepcion','puerta','disparo','puente','espera','saltos','contrapeso','mate'], audio:false, movimiento:'completo', apariencia:'claro'
     })
     // Inspect actual render frames using Three's devtools observer, including the frame before cleanup.
     const hook = new EventTarget()
@@ -43,8 +43,24 @@ test('la llegada a la mesa 05 deja fuera de cuadro el origen y solo dibuja las d
           if (objeto.name === 'table' && (objeto as Mesh).isMesh) tableros.push(objeto as Mesh)
         })
         if (!tableros.length) return
+        const sol = scene.children.find(o => o.type === 'DirectionalLight' && o.castShadow) as DirectionalLight
+        const suelo = scene.children.find(o => o.userData.tukiAsset === 'floor')!
+        const sombra = sol.shadow.camera
+        const direccion = sol.position.clone().sub(sol.target.position)
+        const enMapa = (p: Vector3) => {
+          const { x, y, z } = p.clone().project(sombra)
+          return Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) <= 1
+        }
+        let sombraCompleta = true
         let origenEnCuadro = false
         for (const mesh of tableros) {
+          if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
+          const caja = mesh.geometry.boundingBox!
+          for (const x of [caja.min.x, caja.max.x]) for (const z of [caja.min.z, caja.max.z]) {
+            const tapa = mesh.position.clone().set(x, caja.max.y, z).applyMatrix4(mesh.matrixWorld)
+            const huella = tapa.clone().addScaledVector(direccion, (suelo.position.y - tapa.y) / direccion.y)
+            if (!enMapa(tapa) || !enMapa(huella)) sombraCompleta = false
+          }
           const posicion = mesh.getWorldPosition(mesh.position.clone())
           if (Math.hypot(posicion.x, posicion.z) < .01) continue
           const vertices = mesh.geometry.getAttribute('position')
@@ -53,7 +69,9 @@ test('la llegada a la mesa 05 deja fuera de cuadro el origen y solo dibuja las d
             if (Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1 && Math.abs(p.z) <= 1) origenEnCuadro = true
           }
         }
-        window.fotogramasMesas.push({ total: tableros.length, origenEnCuadro })
+        window.fotogramasMesas.push({ total: tableros.length, origenEnCuadro, sombraCompleta,
+          mapa: [...sombra.projectionMatrix.elements, ...sombra.matrixWorld.elements].join(','),
+          area: (sombra.right - sombra.left) * (sombra.top - sombra.bottom) })
       }
     })
     Object.assign(window, { __THREE_DEVTOOLS__: hook, fotogramasMesas: [] })
@@ -76,14 +94,18 @@ test('la llegada a la mesa 05 deja fuera de cuadro el origen y solo dibuja las d
     })
     const frames = await page.evaluate(() => window.fotogramasMesas)
     expect(Math.max(...frames.map(f => f.total))).toBe(2)
-    expect(frames.filter(f => f.total === 2).at(-1)?.origenEnCuadro).toBe(false)
+    const viaje = frames.filter(f => f.total === 2)
+    expect(viaje.at(-1)?.origenEnCuadro).toBe(false)
+    expect(viaje.every(f => f.sombraCompleta)).toBe(true)
+    expect(new Set(viaje.map(f => f.mapa)).size).toBe(1)
+    expect(frames.at(-1)!.area).toBeLessThan(viaje[0].area)
     await page.screenshot({path: testInfo.outputPath('mesa-05-' + width + 'x' + height + '.png')})
   }
 })
 
 declare global {
   interface Window {
-    fotogramasMesas: { total: number; origenEnCuadro: boolean }[]
+    fotogramasMesas: { total: number; origenEnCuadro: boolean; sombraCompleta: boolean; mapa: string; area: number }[]
   }
 }
 
