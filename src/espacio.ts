@@ -589,6 +589,7 @@ export class Espacio {
   render(t: number) {
     if (this.contextoPerdido || this.pausasAnimacion.size || this.preparandoViaje) return
     const viaje = this.viaje
+    let llegada = false
     if (viaje) {
       const u = reducido() ? 1 : Math.min(1, Math.max(0, (t - viaje.inicio) / viaje.duracion))
       const k = u*u*(3 - 2*u), subida = Math.sin(k * Math.PI) * viaje.arco
@@ -596,11 +597,7 @@ export class Espacio {
         alto: THREE.MathUtils.lerp(viaje.desde.alto, viaje.hasta.alto, k) + subida,
         azimut: viaje.desde.azimut + Math.atan2(Math.sin(viaje.hasta.azimut-viaje.desde.azimut), Math.cos(viaje.hasta.azimut-viaje.desde.azimut))*k,
         elevacion: THREE.MathUtils.lerp(viaje.desde.elevacion, viaje.hasta.elevacion, k) + subida })
-      if (u === 1) {
-        this.viaje = undefined
-        this.terminarEncuadre()
-        viaje.fin()
-      }
+      llegada = u === 1
     }
     if (this.actual === this.portada && this.fila.length && !this.finCaida) {
       this.inicioCaida ??= t
@@ -614,6 +611,14 @@ export class Espacio {
       if (this.renderAlternativo) this.renderAlternativo(this.scene, this.camera, t)
       else this.renderer.render(this.scene, this.camera)
       this.sucia = false
+    }
+    // Present the exact arrival pose before retiring the departure, even if
+    // the preceding animation frame was still in the middle of the trip.
+    if (llegada && viaje) {
+      this.viaje = undefined
+      this.terminarEncuadre()
+      this.invalidar()
+      viaje.fin()
     }
   }
 }
