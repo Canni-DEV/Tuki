@@ -2,8 +2,10 @@ import { trayectoriaLanzador } from './trayectoria'
 import type { EstadoDispositivo } from './dispositivos-simulacion'
 import * as THREE from 'three'
 import { loadModel, instance, tableFrame } from './modelos'
+import { activosDeMesa, tiposDeMesa, prepararIconos, urlMiniatura } from './precarga'
 import type { Espacio } from './espacio'
-import { surfaceRect, conApoyos, objetosDeNivel } from './levels'
+import { surfaceRect, conApoyos, objetosDeNivel, niveles } from './levels'
+import tendidos from './tendidos-campana.json'
 import { borne, obstaculoCable, radioCable, SuperficiesCable, type Tendido } from './cables'
 import { initPhysics } from './simulation'
 import { contactosDePieza, admiteVoladizo } from './contactos'
@@ -11,12 +13,11 @@ import { shapes, assemblies, partRotation, bases, escenario } from './shapes'
 import { validarPieza } from './editor'
 import { crearSello } from './sellos'
 import { SuspiroVictoria, duracionVictoria } from './victoria'
-import { esMesaLibre, puedeCablear, objetosInstalados, pieceAsset, tipos, esMando, esReceptor, type Conexion } from './types'
+import { esMesaLibre, puedeCablear, objetosInstalados, pieceAsset, esMando, esReceptor, type Conexion } from './types'
 import type { Nivel, PiezaColocada, TipoColocable, Vec3 } from './types'
 
 type Poses = Map<string, { p: Vec3, q: [number, number, number, number] }>
 type Surface = ReturnType<typeof surfaceRect> & Nivel['superficies'][number]
-const thumbnails = new Map<TipoColocable, string>()
 const deg = THREE.MathUtils.degToRad
 const vertical = new THREE.Vector3(0, 1, 0)
 
@@ -201,22 +202,38 @@ export class Mesa {
     this.espacio.invalidar()
   }
 
-  async preparar(piezas: PiezaColocada[], edicion: boolean) {
-    const assets = new Set(this.objetos.map(item => item.activo))
-    for (const p of piezas) assets.add(pieceAsset(p.tipo, p.configuracion))
-    if (edicion) for (const tipo of tipos) {
-      if (esMesaLibre(this.nivel) || this.nivel.inventario[tipo]) assets.add(pieceAsset(tipo))
-    }
-    if (edicion) for (const [tipo, prefijo] of [['lanzador', 'launcher'], ['placa', 'springplate'], ['elevador', 'lift'], ['retenedor', 'holder']] as const) {
-      if (esMesaLibre(this.nivel) || this.nivel.inventario[tipo])
-        for (const asset of Object.keys(assemblies)) if (asset.startsWith(prefijo)) assets.add(asset)
-    }
-    const modelos = [...assets].map(async asset => this.loaded.set(asset, await loadModel(asset)))
-    // The fixed routes use Rapier shape queries even in the level selection preview.
-    await Promise.all([...modelos, this.nivel.instalacion && initPhysics()])
-    if (this.retired) return
+  async preparar(piezas: PiezaColocada[], edicion: boolean, vigente: () => boolean) {
+    const assets = activosDeMesa(this.nivel, piezas, edicion)
+    const modelos = [...assets].filter(asset => !this.loaded.has(asset)).map(async asset => {
+      this.loaded.set(asset, await loadModel(asset))
+    })
+    await Promise.all([...modelos, this.nivel.instalacion && initPhysics(),
+      edicion && prepararIconos(this.espacio.perfilMiniaturas, this.nivel)])
+    if (this.retired || !vigente()) return
     if (!this.fixed.size) await this.montar()
-    if (edicion && !this.retired) this.makeThumbnails()
+  }
+
+  async anticiparHerramienta(tipo: TipoColocable, vigente: () => boolean) {
+    const activo = pieceAsset(tipo), modelo = await loadModel(activo)
+    if (this.retired || !vigente()) return
+    this.loaded.set(activo, modelo)
+    this.plantillaPrevia(tipo, activo, false)
+    this.plantillaPrevia(tipo, activo, true)
+  }
+
+  muestrasDeEdicion() {
+    const muestras = new THREE.Group()
+    muestras.userData.piece = 'preview'
+    for (const tipo of tiposDeMesa(this.nivel)) {
+      const activo = pieceAsset(tipo)
+      for (const invalida of [false, true]) {
+        const plantilla = this.plantillaPrevia(tipo, activo, invalida)
+        plantilla.position.set(0, 0, 0)
+        plantilla.rotation.set(0, 0, 0)
+        muestras.add(plantilla)
+      }
+    }
+    return muestras
   }
 
   private async montar() {
@@ -374,66 +391,7 @@ export class Mesa {
     })
   }
 
-  private makeThumbnails() {
-    const missing = tipos.filter(tipo => !thumbnails.has(tipo) && this.loaded.has(pieceAsset(tipo)))
-    if (!missing.length) return
-    const thumb = new THREE.Scene()
-    thumb.environment = this.espacio.scene.environment
-    thumb.environmentIntensity = .47
-    thumb.add(new THREE.HemisphereLight(0xfff5df, 0xc1ad8b, 1.5))
-    const light = new THREE.DirectionalLight(0xffebce, 2.5)
-    light.position.set(-.4, .5, .7)
-    thumb.add(light)
-    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .001, 2)
-    const copy = document.createElement('canvas')
-    copy.width = copy.height = 120
-    const copyContext = copy.getContext('2d')
-    if (!copyContext) return
-    const previousColor = this.renderer.getClearColor(new THREE.Color())
-    const previousAlpha = this.renderer.getClearAlpha()
-    const previousExposure = this.renderer.toneMappingExposure
-    this.renderer.toneMappingExposure = 1.09
-    this.renderer.setSize(120, 120, false)
-    this.renderer.setClearColor(0, 0)
-    for (const tipo of missing) {
-      const root = instance(this.loaded.get(pieceAsset(tipo))!, 'thumbnail')
-      thumb.add(root)
-      const bounds = new THREE.Box3().setFromObject(root)
-      const center = bounds.getCenter(new THREE.Vector3())
-      const size = bounds.getSize(new THREE.Vector3())
-      const half = Math.max(size.x, size.y, size.z) * .62
-      Object.assign(camera, { left: -half, right: half, top: half, bottom: -half })
-      camera.position.copy(center).add(new THREE.Vector3(.24, .17, .38))
-      camera.lookAt(center)
-      camera.updateProjectionMatrix()
-      this.renderer.render(thumb, camera)
-      copyContext.clearRect(0, 0, 120, 120)
-      copyContext.drawImage(this.canvas, 0, 0, 120, 120)
-      thumbnails.set(tipo, copy.toDataURL())
-      thumb.remove(root)
-    }
-    this.renderer.setClearColor(previousColor, previousAlpha)
-    this.renderer.toneMappingExposure = previousExposure
-    this.renderer.setSize(this.espacio.width, this.height, false)
-    this.espacio.invalidar()
-  }
-
-  miniatura(tipo: TipoColocable) { return this.espacio.miniaturasFotorealistas?.get(tipo) ?? thumbnails.get(tipo) }
-  get revisionCatalogo() { return this.loaded.size }
-
-  capturarMiniaturas<T>(capturar: (scene: THREE.Scene,camera: THREE.OrthographicCamera)=>T) {
-    const result=new Map<TipoColocable,T>(),scene=new THREE.Scene(),camera=new THREE.OrthographicCamera(-1,1,1,-1,.001,2)
-    for(const tipo of tipos) {
-      const model=this.loaded.get(pieceAsset(tipo));if(!model)continue
-      const root=instance(model,'thumbnail');scene.add(root)
-      const bounds=new THREE.Box3().setFromObject(root),center=bounds.getCenter(new THREE.Vector3()),size=bounds.getSize(new THREE.Vector3())
-      const half=Math.max(size.x,size.y,size.z)*.62
-      Object.assign(camera,{left:-half,right:half,top:half,bottom:-half})
-      camera.position.copy(center).add(new THREE.Vector3(.24,.17,.38));camera.lookAt(center);camera.updateProjectionMatrix()
-      result.set(tipo,capturar(scene,camera));scene.remove(root)
-    }
-    return result
-  }
+  miniatura(tipo: TipoColocable) { return urlMiniatura(this.espacio.perfilMiniaturas, tipo) }
 
   encuadrar() { this.espacio.encuadrar() }
   superior() { this.espacio.superior() }
@@ -493,6 +451,15 @@ export class Mesa {
     return this.ray.intersectObjects(meshes, false)[0]?.point.y ?? this.tableroCamara.y
   }
 
+  private limitesDelModelo(activo: string) {
+    let limites = this.limitesModelo.get(activo)
+    if (!limites) {
+      limites = new THREE.Box3().setFromObject(this.loaded.get(activo)!)
+      this.limitesModelo.set(activo, limites)
+    }
+    return limites
+  }
+
   private medirContenido(piezas: PiezaColocada[]) {
     const t = this.tableroCamara
     this.contenidoCamara.makeEmpty()
@@ -502,11 +469,7 @@ export class Mesa {
     const objetos = [...this.objetos.filter(o => o.activo !== 'table'),
       ...piezas.map(p => ({ ...p, activo: pieceAsset(p.tipo, p.configuracion), escala: undefined, rol: p.tipo }))]
     for (const o of objetos) {
-      let limites = this.limitesModelo.get(o.activo)
-      if (!limites) {
-        limites = new THREE.Box3().setFromObject(this.loaded.get(o.activo)!)
-        this.limitesModelo.set(o.activo, limites)
-      }
+      const limites = this.limitesDelModelo(o.activo)
       const matriz = new THREE.Matrix4().compose(new THREE.Vector3(...o.posicion),
         new THREE.Quaternion().setFromAxisAngle(vertical, deg(o.giroY)), new THREE.Vector3(...o.escala ?? [1, 1, 1]))
       const caja = limites.clone().applyMatrix4(matriz)
@@ -539,10 +502,8 @@ export class Mesa {
   private cimaVisible(pieza: PiezaColocada, solids: THREE.Mesh[]) {
     const { tipo, posicion: pos, giroY } = pieza
     const asset = pieceAsset(tipo, pieza.configuracion)
-    const mesh = this.loaded.get(asset)
-    if (!mesh) return false
-    const box = this.limitesModelo.get(asset) ?? new THREE.Box3().setFromObject(mesh)
-    this.limitesModelo.set(asset, box)
+    if (!this.loaded.has(asset)) return false
+    const box = this.limitesDelModelo(asset)
     const centro = box.getCenter(new THREE.Vector3())
     const corona = tipo === 'embudo'
       ? Array.from({ length: 12 }, (_, i) => [.98 * Math.cos(i * Math.PI / 6), .98 * Math.sin(i * Math.PI / 6)])
@@ -690,6 +651,9 @@ export class Mesa {
     if (!conexiones.length) superficies = undefined
     else if (cambios.length || !superficies) superficies = new SuperficiesCable(this.nivel, actuales)
     this.superficiesCable = superficies
+    // Only the canonical, unobstructed campaign installation has baked routes.
+    const fijas = !actuales.length && niveles.includes(this.nivel)
+      ? tendidos[this.nivel.id as keyof typeof tendidos] : undefined
     if (superficies) for (const conexion of conexiones) {
       const anterior = anteriores.find(r => r.conexion.mando === conexion.mando && r.conexion.receptor === conexion.receptor)
       const afecta = !anterior || !anterior.reposo.length || cambios.some(id => {
@@ -697,8 +661,12 @@ export class Mesa {
         return [antes?.limitesObjetos.get(id), superficies.limitesObjetos.get(id)].some(c => c && c.intersectsBox(anterior.limites))
       })
       if (anterior && !afecta) { this.rutas.push(anterior); continue }
-      const reposo = superficies.trazar(conexion), grupo = new THREE.Group()
-      this.rutas.push({ conexion, reposo, limites: superficies.limitesRuta(reposo), grupo })
+      const fija = fijas?.find(r => r.mando === conexion.mando && r.receptor === conexion.receptor)
+      const reposo = fija ? fija.tramos.map(t => t.map(p => new THREE.Vector3().fromArray(p))) : superficies.trazar(conexion)
+      const limites = fija ? new THREE.Box3(new THREE.Vector3().fromArray(fija.min), new THREE.Vector3().fromArray(fija.max))
+        : superficies.limitesRuta(reposo)
+      const grupo = new THREE.Group()
+      this.rutas.push({ conexion, reposo, limites, grupo })
       this.tubos(grupo, reposo); this.circuitos.add(grupo)
     }
     for (const r of anteriores) if (!this.rutas.includes(r)) {
@@ -925,25 +893,31 @@ export class Mesa {
       const limit = index === pieces.length - 1 && invalid === 'Límite de fichas'
       const pie = invalid?.includes('izquierda') ? -1 : invalid?.includes('derecha') ? 1 : 0
       const asset = pieceAsset(piece.tipo, piece.configuracion)
-      const templateKey = [piece.tipo, asset, rejected, limit, pie].join(',')
+      const template = this.plantillaPrevia(piece.tipo, asset, rejected, limit, pie)
       let group = this.previews.children[index]
-      if (group?.userData.template !== templateKey) {
-        let template = this.previewTemplates.get(templateKey)
-        if (!template) {
-          template = this.previewTemplate(piece.tipo, asset, rejected, limit, pie)
-          this.previewTemplates.set(templateKey, template)
-        }
+      if (!group || group.userData.template !== template.userData.template) {
         if (group) this.previews.remove(group)
-        group = template.clone(true)
-        group.userData.template = templateKey
+        // The pointer reuses the actual warmed meshes. Additional dominoes in a row need independent transforms.
+        group = index === 0 ? template : template.clone(true)
         // Replacing a slot must keep its row index stable for the next pointer sample.
         this.previews.add(group)
         this.previews.children.splice(this.previews.children.indexOf(group), 1)
         this.previews.children.splice(index, 0, group)
       }
-      group.position.fromArray(piece.posicion)
-      group.rotation.y = deg(piece.giroY)
+      this.setPose(group, piece)
     }
+  }
+
+  private plantillaPrevia(tipo: TipoColocable, asset: string, invalid: boolean, limit = false, pie = 0) {
+    const key = [tipo, asset, invalid, limit, pie].join(',')
+    let template = this.previewTemplates.get(key)
+    if (!template) {
+      this.limitesDelModelo(asset)
+      template = this.previewTemplate(tipo, asset, invalid, limit, pie)
+      template.userData.template = key
+      this.previewTemplates.set(key, template)
+    }
+    return template
   }
 
   private previewTemplate(tipo: TipoColocable, asset: string, invalid: boolean, limit: boolean, pie: number) {

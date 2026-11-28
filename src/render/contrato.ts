@@ -29,6 +29,7 @@ export interface MaterialVisual {
 }
 export interface ObjetoVisual {
   id: string; name: string; asset: string; piece: string; type: string
+  estacion?: string
   grupoPuntos?: string
   matrix: number[]; renderOrder: number; castShadow: boolean; receiveShadow: boolean
   geometry?: Geometria; materials: MaterialVisual[]; center?: number[]
@@ -54,6 +55,7 @@ export interface OpcionesVisuales {
 }
 export interface SesionVisual {
   update(frame: CuadroVisual): void
+  calentarDestino(frame: CuadroVisual): Promise<void>
   compile(): Promise<void>
   render(): void
   setProbe(active: boolean): void

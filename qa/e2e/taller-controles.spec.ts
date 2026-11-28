@@ -29,6 +29,22 @@ async function tocar(page: Page, posicion: number[]) {
 }
 const menu = (page: Page) => page.getByRole('dialog', { name: 'Piezas disponibles', exact: true })
 
+test('crear una mesa desde la biblioteca espera al editor aunque el formulario se complete enseguida', async ({ page }) => {
+  let liberar!: () => void
+  const espera = new Promise<void>(resolve => { liberar = resolve })
+  await page.route(/\/assets\/runtime-[^/]+\.js$/, async route => { await espera; await route.continue() })
+  try {
+    await iniciar(page)
+    await page.getByRole('button', { name: 'Nueva mesa', exact: true }).click()
+    await page.getByLabel('Nombre de la mesa').fill('Mesa en frío')
+    const crear = page.getByRole('button', { name: 'Crear mesa', exact: true })
+    await crear.click()
+    await expect(crear).toBeDisabled()
+  } finally { liberar() }
+  await expect(page.getByRole('heading', { name: 'Mesa en frío' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Piezas', exact: true })).toBeEnabled()
+})
+
 test('el catálogo encuentra 45 tipos y guarda favoritos sin renumerar los lugares', async ({ page }) => {
   await nueva(page)
   await expect(page.locator('#bandeja [data-tool]')).toHaveCount(9)

@@ -59,6 +59,17 @@ test('nivel conserva normalización completa del nivel y casos sin títulos filt
   assert.ok(dispositivo.unitarias.some(g => g.archivos.includes('qa/disparo.test.ts')))
   assert.ok(dispositivo.navegador.some(g => g.filtro === '^disparo:'))
 })
+test('los recursos precalculados conservan sus pruebas de paridad y de navegación', () => {
+  for (const f of ['src/precarga.ts','art/bake_miniaturas.mjs','art/miniaturas.ts','public/miniaturas/actual/domino.webp']) {
+    const plan = crearPlan([f])
+    assert.ok(plan.unitarias.some(g => g.archivos.includes('qa/render-inicio.test.ts')))
+    assert.ok(plan.navegador.some(g => g.archivos.includes('qa/e2e/recuperacion.spec.ts')))
+    assert.deepEqual(plan.proyectos, ['chromium','firefox'])
+  }
+  for (const f of ['src/tendidos-campana.json','art/bake_tendidos.mjs']) {
+    assert.ok(crearPlan([f]).unitarias.some(g => g.archivos.includes('qa/cables.test.ts')))
+  }
+})
 test('fixtures alternativos, regresión y aliases seleccionan el nivel correcto', () => {
   for (const [f, nivel] of [['s-alternativo', 'curva'], ['subibaja-contacto-simultaneo', 'subibaja'], ['bola-temprana', 'taza-llave'], ['puente-tarde', 'puente']]) {
     assert.ok(crearPlan([`qa/fixtures/${f}.json`]).categorias.includes('nivel: ' + nivel))

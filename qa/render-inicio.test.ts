@@ -1,9 +1,35 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
+import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
+import { anticiparModelo, loadModel } from '../src/modelos'
 import { Espacio } from '../src/espacio'
 import { cantidadPortada, dibujarPortada } from '../src/portada'
+import { pieceAsset, tipos } from '../src/types'
+import { readFileSync } from 'node:fs'
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+it('cede una descarga en curso al destino elegido y descarta el parseo de un destino abandonado', async () => {
+  let responder!: (response: Response) => void
+  const fetch = vi.fn(() => new Promise<Response>(resolve => { responder = resolve }))
+  vi.stubGlobal('fetch', fetch)
+  const scene = new THREE.Group()
+  const parse = vi.spyOn(GLTFLoader.prototype, 'parseAsync').mockResolvedValue({ scene } as GLTF)
+  let vigente = true
+  const abandonada = anticiparModelo('mesa-descartada-de-qa', () => vigente)
+  vigente = false
+  responder(new Response(new ArrayBuffer(8)))
+  await abandonada
+  expect(parse).not.toHaveBeenCalled()
+
+  const precarga = anticiparModelo('pieza-compartida-de-qa', () => true)
+  const apertura = loadModel('pieza-compartida-de-qa')
+  responder(new Response(new ArrayBuffer(8)))
+  expect(await apertura).toBe(scene)
+  await precarga
+  expect(parse).toHaveBeenCalledTimes(1)
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
 
 function presentation() {
   vi.stubGlobal('document', { documentElement: { dataset: { reducido: 'false' } } })
@@ -11,13 +37,30 @@ function presentation() {
   dibujarPortada(fila, 0)
   // No GPU context is needed to exercise the real presentation clock and clip player.
   const space = Object.assign(Object.create(Espacio.prototype), {
-    portada, actual: portada, fila, pausasAnimacion: new Set(), inicioPausa: 0,
+    portada, actual: portada, fila, canvas: new EventTarget(), pausasAnimacion: new Set(), inicioPausa: 0,
     finCaida: false, sucia: true, renderer: { render: vi.fn() },
   }) as Espacio
   return { space, fila, pose: () => fila.map(p => [...p.position.toArray(), ...p.quaternion.toArray()]) }
 }
 
 describe('tiempo de presentación durante la preparación visual', () => {
+  it('abre la precarga una sola vez al terminar la entrada', () => {
+    const { space } = presentation(), lista = vi.fn()
+    space.canvas.addEventListener('finportada', lista)
+    space.render(100)
+    expect(lista).not.toHaveBeenCalled()
+    space.render(3100); space.render(4100)
+    expect(lista).toHaveBeenCalledTimes(1)
+  })
+
+  it('cada pieza tiene una imagen horneada en los tres perfiles', () => {
+    for (const perfil of ['actual','equilibrada','alta']) for (const activo of new Set(tipos.map(tipo => pieceAsset(tipo)))) {
+      const file = readFileSync(new URL('../public/miniaturas/'+perfil+'/'+activo+'.webp', import.meta.url))
+      expect(file.toString('ascii',0,4)).toBe('RIFF')
+      expect(file.toString('ascii',8,12)).toBe('WEBP')
+      expect(file.readUInt32LE(4)+8).toBe(file.length)
+    }
+  })
   it('no consume la animación de entrada durante una carga larga', () => {
     let now = 100
     vi.spyOn(performance, 'now').mockImplementation(() => now)

@@ -4,7 +4,8 @@ import { niveles } from './levels'
 import { instance, loadModel, tableFrame } from './modelos'
 import { cantidadPortada, dibujarPortada, duracionPortada } from './portada'
 import type { Mesa } from './scene'
-import type { Armado, IdNivel, Nivel, TipoColocable } from './types'
+import { contextoDe, type Armado, type IdNivel, type Nivel } from './types'
+import type { PerfilMiniaturas } from './precarga'
 import { fondoVisual } from './fondo'
 import { FondoWebGL } from './render/fondo-webgl'
 import { acotarVista, altoPerspectiva, campoVertical, configurarCamara, distanciaPerspectiva, ejesVista, esquinas, limitesCamara, trasladarVista, type CamaraJuego, type ProyeccionCamara, type MovimientoCamara, type Vista } from './camara'
@@ -107,6 +108,9 @@ export class Espacio {
   private portada: Parada = { id: 'inicio', grupo: new THREE.Group() }
   private actual = this.portada
   private salida?: Parada
+  private anterior?: Mesa
+  private preparandoViaje = false
+  private destinoOculto?: THREE.WebGLRenderTarget
   private fila: THREE.Group[] = []
   private baseLista?: Promise<void>
   private inicioCaida?: number
@@ -120,7 +124,10 @@ export class Espacio {
   private sucia = true
   /** An isolated renderer may consume the view; simulation and camera stay here. */
   renderAlternativo?: (scene: THREE.Scene, camera: CamaraJuego, t: number) => void
-  miniaturasFotorealistas?: Map<TipoColocable,string>
+  calentarAlternativo?: (escena: THREE.Scene, camara: CamaraJuego) => Promise<void>
+  perfilMiniaturas: PerfilMiniaturas = 'actual'
+  get entradaTerminada() { return this.finCaida }
+  get enTransicion() { return this.preparandoViaje || !!this.viaje }
   get mesaVisual() { return this.activa }
   contextoPerdido = false
   private pausasAnimacion = new Set<'contexto' | 'visuales'>()
@@ -175,6 +182,7 @@ export class Espacio {
     // below ground, and transparent overlays can preserve the backdrop mask.
     this.suelo.renderOrder = -9999
     this.suelo.userData.tukiAsset='floor'
+    this.portada.grupo.userData.estacion = this.portada.grupo.uuid
     this.scene.add(this.fondo.pantalla, this.suelo, this.portada.grupo, this.luz, this.luz.target,
       this.nocturna, this.nocturna.target, this.relleno, this.relleno.target, this.ambiente)
     this.aplicarApariencia(document.documentElement.dataset.apariencia === 'oscuro')
@@ -218,13 +226,17 @@ export class Espacio {
 
   cancelarViaje() {
     this.solicitud++
+    this.preparandoViaje = false
     this.viaje?.fin()
     this.viaje = undefined
   }
 
   private retirar(parada: Parada) {
-    if (parada.mesa) parada.mesa.dispose()
-    else parada.grupo.removeFromParent()
+    parada.grupo.removeFromParent()
+    if (!parada.mesa) return
+    if (contextoDe(parada.mesa.nivel) !== 'campana') { parada.mesa.dispose(); return }
+    this.anterior?.dispose()
+    this.anterior = parada.mesa
   }
 
   async mostrar(modo: Encuadre, nivel?: Nivel, armado?: Armado): Promise<Mesa | undefined> {
@@ -235,12 +247,17 @@ export class Espacio {
     if (solicitud !== this.solicitud) return
     const presentes = this.salida ? [this.actual, this.salida] : [this.actual]
     const existente = presentes.find(p => p.id === id && p.mesa?.nivel === nivel)
-    const modulo = nivel && !existente ? await import('./scene') : undefined
+    const guardada = nivel && this.anterior?.nivel === nivel ? this.anterior : undefined
+    const modulo = nivel && !existente && !guardada ? await import('./scene') : undefined
     if (solicitud !== this.solicitud) return
-    const mesa = existente?.mesa ?? (nivel && modulo ? new modulo.Mesa(this, nivel) : undefined)
+    if (guardada) {
+      this.anterior = undefined
+      guardada.aplicarApariencia(this.noche)
+    }
+    const mesa = existente?.mesa ?? guardada ?? (nivel && modulo ? new modulo.Mesa(this, nivel) : undefined)
     const destino = existente ?? (mesa ? { id, mesa, grupo: mesa.grupo } : this.portada)
     try {
-      await mesa?.preparar(armado?.piezas ?? [], modo === 'juego')
+      await mesa?.preparar(armado?.piezas ?? [], modo === 'juego', () => solicitud === this.solicitud)
     } catch (e) {
       if (!existente) mesa?.dispose()
       throw e
@@ -260,6 +277,7 @@ export class Espacio {
     this.automatica = true
     const baseDestino = (existente ?? origen).grupo.position.clone()
     destino.grupo.position.set(0, 0, 0)
+    destino.grupo.userData.estacion = destino.grupo.uuid
     this.scene.add(destino.grupo)
     mesa?.dibujar(armado?.piezas ?? [], null, [], null, undefined, armado?.conexiones)
     const hasta = this.encuadreInicial()
@@ -284,6 +302,15 @@ export class Espacio {
     for (const p of presentes) if (p !== this.salida && p !== destino) this.retirar(p)
     this.aplicar(desde)
     this.scene.updateMatrixWorld(true)
+    if (mesa && !this.contextoPerdido && !this.pausasAnimacion.size && (!existente || modo === 'juego')) {
+      this.preparandoViaje = true
+      try {
+        await this.calentarDestino(hasta, modo === 'juego' ? mesa.muestrasDeEdicion() : undefined)
+      } finally {
+        if (solicitud === this.solicitud) this.preparandoViaje = false
+      }
+      if (solicitud !== this.solicitud) return
+    }
     if (this.lista && !reducido() && !this.pausasAnimacion.size) {
       await new Promise<void>(fin => {
         this.viaje = { desde, hasta, inicio: performance.now(), duracion: misma ? 350 : 700, arco: misma ? 0 : .26, fin }
@@ -298,6 +325,29 @@ export class Espacio {
     this.actualizarLuz()
     this.invalidar()
     return mesa
+  }
+
+  private calentarDestino(vista: Vista, muestras?: THREE.Group) {
+    const camera = this.camera.clone()
+    configurarCamara(camera, vista, this.width, this.height)
+    if (muestras) {
+      muestras.position.copy(vista.centro)
+      this.scene.add(muestras)
+    }
+    const anterior = this.renderer.getRenderTarget()
+    try {
+      if (this.calentarAlternativo) return this.calentarAlternativo(this.scene, camera)
+      // Compile for the canvas too: Three uses a different tone mapping on render targets.
+      this.renderer.compile(this.scene, camera)
+      const target = this.destinoOculto ??= new THREE.WebGLRenderTarget(96, 96)
+      this.renderer.setRenderTarget(target)
+      this.renderer.render(this.scene, camera)
+      return this.renderer.readRenderTargetPixelsAsync(target, 0, 0, 1, 1, new Uint8Array(4))
+    } finally {
+      this.renderer.setRenderTarget(anterior)
+      muestras?.removeFromParent()
+      muestras?.clear()
+    }
   }
 
   private encuadreInicial(): Vista {
@@ -507,14 +557,15 @@ export class Espacio {
   /** Used by the isolated acceptance scene; shared GLB resources remain cached. */
   dispose() {
     this.cancelarViaje(); this.resizeObserver.disconnect()
-    this.actual.mesa?.dispose(); this.salida?.mesa?.dispose()
+    this.actual.mesa?.dispose(); this.salida?.mesa?.dispose(); this.anterior?.dispose()
+    this.destinoOculto?.dispose()
     this.entorno?.dispose(); this.suelo.geometry.dispose(); this.fondo.dispose()
     this.luz.shadow.dispose(); this.nocturna.shadow.dispose()
     this.renderer.dispose(); this.renderer.forceContextLoss(); this.scene.clear()
   }
 
   render(t: number) {
-    if (this.contextoPerdido || this.pausasAnimacion.size) return
+    if (this.contextoPerdido || this.pausasAnimacion.size || this.preparandoViaje) return
     const viaje = this.viaje
     if (viaje) {
       const u = reducido() ? 1 : Math.min(1, Math.max(0, (t - viaje.inicio) / viaje.duracion))
@@ -530,6 +581,7 @@ export class Espacio {
       const tiempo = reducido() ? duracionPortada : t - this.inicioCaida
       dibujarPortada(this.fila, tiempo)
       this.finCaida = tiempo >= duracionPortada
+      if (this.finCaida) this.canvas.dispatchEvent(new Event('finportada'))
       this.invalidar()
     }
     if (this.sucia) {

@@ -85,6 +85,12 @@ export async function create(options: OpcionesVisuales): Promise<SesionVisual> {
   let instanceCount=0
   const goalUniforms = new Map<string, { recorrido: ReturnType<typeof uniform>; fuerza: ReturnType<typeof uniform> }>()
   const usedTextures = new Set<string>()
+  // Detach hidden ghosts while retaining the compiled meshes for this editor.
+  const previewObjects = new Map<string, ViewObject>()
+  const previewGeometries = new Set<string>(), previewMaterials = new Set<string>()
+  let warmTarget: THREE.WebGLRenderTarget | undefined
+  const mallasPreparadas = new WeakSet<THREE.Object3D>()
+  let frameVersion = 0
   const preparedMaterials=new Map<string,THREE.Material>()
   const manager=new THREE.LoadingManager()
   const loader=new THREE.ImageBitmapLoader(manager).setOptions({imageOrientation:'flipY',premultiplyAlpha:'none',colorSpaceConversion:'none'}),hdr=new HDRLoader(manager)
@@ -344,7 +350,7 @@ export async function create(options: OpcionesVisuales): Promise<SesionVisual> {
     }
     const mats = d.materials.map(m => material(m, d.asset)), mat = mats.length === 1 ? mats[0] : mats
     const geo = d.geometry ? geometry(gpu&&d.type==='LineLoop'?segmentosBucle(d.geometry):d.geometry) : undefined
-    let o = registry.get(d.id)
+    let o = registry.get(d.id) ?? (registry === objects ? previewObjects.get(d.id) : undefined)
     if (!o) {
       if (d.type === 'Sprite') o = new THREE.Sprite(mat as THREE.SpriteMaterial)
       else if (d.type === 'LineSegments') o = new THREE.LineSegments(geo, mat)
@@ -352,8 +358,9 @@ export async function create(options: OpcionesVisuales): Promise<SesionVisual> {
       else if (d.type === 'Line') o = new THREE.Line(geo, mat)
       else if (d.type === 'Points') o = new THREE.Points(geo, mat)
       else o = new THREE.Mesh(geo, mat)
-      o.matrixAutoUpdate = false; o.name = d.name; targetScene.add(o); registry.set(d.id, o)
+      o.matrixAutoUpdate = false; o.name = d.name
     }
+    if (o.parent !== targetScene) { targetScene.add(o); registry.set(d.id, o) }
     o.material = mat as never
     if (geo && !(o instanceof THREE.Sprite)) o.geometry = geo
     o.matrix.fromArray(d.matrix); o.matrixWorldNeedsUpdate = true
@@ -365,6 +372,7 @@ export async function create(options: OpcionesVisuales): Promise<SesionVisual> {
   }
   function update(frame: CuadroVisual) {
     if (disposed) return
+    frameVersion++
     const ratio = Math.min(frame.dpr, Math.sqrt(maxPixels / (frame.width * frame.height)))
     const w = Math.max(1, Math.round(frame.width * ratio)), h = Math.max(1, Math.round(frame.height * ratio))
     if (w !== width || h !== height) { width = w; height = h; renderer.setSize(w, h, false); probeTarget?.setSize(w,h) }
@@ -413,7 +421,8 @@ export async function create(options: OpcionesVisuales): Promise<SesionVisual> {
     // Glass, overlays and custom effects retain individual meshes and sorting.
     const groups=new Map<string,ObjetoVisual[]>(),batched=new Set<string>(),activeBatches=new Set<string>()
     for(const d of visualObjects)if(d.type==='Mesh'&&d.geometry&&d.materials.every(m=>!m.transparent&&m.opacity===1&&!/Vidrio/.test(m.name)&&m.type==='MeshStandardMaterial')) {
-      const key=[d.geometry.id,d.asset,d.materials.map(m=>m.id).join(','),d.castShadow,d.receiveShadow,d.renderOrder].join('/')
+      // Retiring the departure must not turn the destination's instanced draw into a new pipeline.
+      const key=[d.estacion,d.geometry.id,d.asset,d.materials.map(m=>m.id).join(','),d.castShadow,d.receiveShadow,d.renderOrder].join('/')
       const list=groups.get(key);if(list)list.push(d);else groups.set(key,[d])
     }
     instanceCount=0
@@ -436,43 +445,82 @@ export async function create(options: OpcionesVisuales): Promise<SesionVisual> {
     for (const d of visualObjects) if(!batched.has(d.id))object(d)
     for (const [id, o] of objects) if (!ids.has(id)||batched.has(id)) { o.removeFromParent(); objects.delete(id) }
     for (const [id, p] of particles) if (!ids.has(id)) { p.dispose(); particles.delete(id) }
-    for (const [id, g] of geometries) if (!usedGeo.has(id)) { g.dispose(); geometries.delete(id) }
-    for (const [id, m] of materials) if (!usedMat.has(id)) { m.dispose(); materials.delete(id); goalUniforms.delete(id) }
+    for (const [id, g] of geometries) if (!usedGeo.has(id) && !previewGeometries.has(id)) { g.dispose(); geometries.delete(id) }
+    for (const [id, m] of materials) if (!usedMat.has(id) && !previewMaterials.has(id)) { m.dispose(); materials.delete(id); goalUniforms.delete(id) }
     for (const [id,t] of textures) if(!usedTextures.has(id)){t.dispose();textures.delete(id)}
+  }
+  function dibujar(target?: THREE.WebGLRenderTarget) {
+    if (disposed) return
+    const previous = renderer.getRenderTarget()
+    try {
+      const ambient = ambientPasses.get(camera)
+      if (ambient && renderer instanceof GPU.WebGPURenderer) {
+        const scale = high ? 1 : .5
+        ambient.target.setSize(Math.max(1,Math.round(width*scale)),Math.max(1,Math.round(height*scale)))
+        renderer.setRenderTarget(ambient.target); ambient.pipeline.render()
+        renderer.setRenderTarget(previous)
+      }
+      if (target) renderer.setRenderTarget(target)
+      if (pipeline) pipeline.render()
+      else renderer.render(scene,camera)
+      if (!target && !timing.firstFrameAt) { timing.firstFrameAt=performance.now(); options.onFirstFrame?.() }
+    } finally {
+      if (renderer instanceof GPU.WebGPURenderer) renderer.setRenderTarget(previous)
+      else renderer.setRenderTarget(previous as THREE.WebGLRenderTarget|null)
+    }
+  }
+  async function waitForGPU() {
+    if (renderer instanceof GPU.WebGPURenderer && renderer.backend instanceof GPU.WebGPUBackend)
+      await (renderer.backend as GPU.WebGPUBackend & {device:GPUDevice}).device.queue.onSubmittedWorkDone()
+  }
+  async function compile() {
+    const start = performance.now()
+    await renderer.compileAsync(scene, camera)
+    timing.compileMs += performance.now() - start
   }
   return {
     update,
+    async calentarDestino(frame) {
+      previewObjects.clear(); previewGeometries.clear(); previewMaterials.clear()
+      update(frame)
+      for (const d of frame.objects) if (d.piece === 'preview') {
+        const mesh = objects.get(d.id)
+        if (mesh) previewObjects.set(d.id, mesh)
+        if (d.geometry) previewGeometries.add(d.geometry.id)
+        for (const m of d.materials) previewMaterials.add(m.id+'/'+d.asset)
+      }
+      warmTarget ??= new THREE.WebGLRenderTarget(96, 96, { samples: 4 })
+      warmTarget.texture.colorSpace = THREE.SRGBColorSpace
+      // Submit the contact and beauty passes used by the game. Compiling the bare scene
+      // first also builds pipelines that neither pass draws.
+      const version = frameVersion
+      const nuevas = [...objects.values(), ...Array.from(batches.values(), batch => batch.mesh)]
+        .filter(mesh => mesh.visible && !mallasPreparadas.has(mesh))
+      // Compiling a whole table in one draw can block pointer input for hundreds of milliseconds.
+      // Restore visibility synchronously so a new destination always sees the full scene.
+      const porCuadro = Math.max(8, Math.ceil(nuevas.length / 8))
+      for (let fin = porCuadro; fin < nuevas.length; fin += porCuadro) {
+        const pendientes = nuevas.slice(fin)
+        for (const mesh of pendientes) mesh.visible = false
+        try { dibujar(warmTarget) }
+        finally { for (const mesh of pendientes) mesh.visible = true }
+        await new Promise(requestAnimationFrame)
+        if (disposed || version !== frameVersion) return
+      }
+      dibujar(warmTarget)
+      for (const mesh of nuevas) mallasPreparadas.add(mesh)
+      await waitForGPU()
+    },
     setProbe(active) {
       if(active&&!probeTarget) {
         probeTarget=new THREE.WebGLRenderTarget(Math.max(1,width),Math.max(1,height),{type:THREE.UnsignedByteType,samples:4})
         probeTarget.texture.colorSpace=THREE.SRGBColorSpace
       } else if(!active) {probeTarget?.dispose();probeTarget=undefined}
     },
-    async waitForGPU() {
-      if(renderer instanceof GPU.WebGPURenderer&&renderer.backend instanceof GPU.WebGPUBackend)
-        await (renderer.backend as GPU.WebGPUBackend & {device:GPUDevice}).device.queue.onSubmittedWorkDone()
-    },
+    waitForGPU,
     simulateDeviceLoss() { if(renderer instanceof GPU.WebGPURenderer && renderer.backend instanceof GPU.WebGPUBackend)(renderer.backend as GPU.WebGPUBackend & {device:GPUDevice}).device.destroy() },
-    async compile() { const start=performance.now();await renderer.compileAsync(scene, camera);timing.compileMs+=performance.now()-start },
-    render() {
-      if(disposed)return
-      const previous=renderer.getRenderTarget()
-      try {
-        const ambient=ambientPasses.get(camera)
-        if (ambient && renderer instanceof GPU.WebGPURenderer) {
-          const scale=high?1:.5
-          ambient.target.setSize(Math.max(1,Math.round(width*scale)),Math.max(1,Math.round(height*scale)))
-          renderer.setRenderTarget(ambient.target);ambient.pipeline.render()
-          renderer.setRenderTarget(previous)
-        }
-        if(probeTarget)renderer.setRenderTarget(probeTarget)
-        if(pipeline)pipeline.render();else renderer.render(scene,camera)
-        if(!probeTarget&&!timing.firstFrameAt){timing.firstFrameAt=performance.now();options.onFirstFrame?.()}
-      } finally {
-        if(renderer instanceof GPU.WebGPURenderer)renderer.setRenderTarget(previous)
-        else renderer.setRenderTarget(previous as THREE.WebGLRenderTarget|null)
-      }
-    },
+    compile,
+    render() { dibujar(probeTarget) },
     async thumbnail(frame) {
       if(disposed)throw new Error('Render cerrado.')
       if(frame.camera.type!=='orthographic')throw new Error('Las miniaturas requieren una cámara ortográfica.')
@@ -517,8 +565,8 @@ export async function create(options: OpcionesVisuales): Promise<SesionVisual> {
       for(const b of batches.values())b.mesh.dispose();batches.clear()
       for (const p of pipelines.values()) p.dispose(); pipelines.clear()
       for (const effect of effects) effect.dispose()
-      fondo.dispose();probeTarget?.dispose();thumbnailTarget.dispose();thumbnailScene.clear()
-      materials.clear(); preparedMaterials.clear();geometries.clear(); textures.clear(); objects.clear(); goalUniforms.clear(); scene.clear(); renderer.dispose()
+      fondo.dispose();probeTarget?.dispose();warmTarget?.dispose();thumbnailTarget.dispose();thumbnailScene.clear()
+      materials.clear(); preparedMaterials.clear();geometries.clear(); textures.clear(); objects.clear(); previewObjects.clear(); goalUniforms.clear(); scene.clear(); renderer.dispose()
     },
   }
 }

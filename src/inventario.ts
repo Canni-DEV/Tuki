@@ -80,14 +80,18 @@ export class MenuInventario {
     this.catalogo.reiniciar()
   }
 
+  marcarActiva(tipo: TipoColocable | null) {
+    for (const opcion of this.opciones) opcion.activa = opcion.tipo === tipo
+  }
+
   actualizar(opciones: OpcionInventario[], favoritos?: Favoritos) {
     this.opciones = opciones
     this.catalogo.actualizar(opciones, favoritos)
   }
 
   abrir(opciones: OpcionInventario[], x: number, y: number, tactil: boolean, limiteInferior: number, gestion?: GestionFavoritos) {
-    if (gestion || opciones.length > 9) { this.catalogo.abrir(opciones, gestion); return }
     this.opciones = opciones
+    if (gestion || opciones.length > 9) { this.catalogo.abrir(opciones, gestion); return }
     this.origen = { x, y, tactil }
     if (!this.abierto) this.focoAnterior = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
     const ancho = document.documentElement.clientWidth

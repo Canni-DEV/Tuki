@@ -44,7 +44,10 @@ test('CALIDAD guardada usa Default sin adaptador y conserva la preferencia para 
   page.on('request',r=>{if(r.url().includes('/fotorealista/'))resources.push(r.url())})
   await page.addInitScript(()=>{
     localStorage.setItem('tuki.v1.preferencias.visuales','"fotorealista"')
-    Object.defineProperty(navigator,'gpu',{value:{requestAdapter:async()=>null},configurable:true})
+    Object.defineProperty(navigator,'gpu',{value:{requestAdapter:async()=>{
+      await new Promise(resolve=>setTimeout(resolve,1250))
+      return null
+    }},configurable:true})
   })
   await page.goto('./?revision')
   await expect(page.locator('#aviso')).toContainText('no reúne los requisitos')
@@ -52,4 +55,5 @@ test('CALIDAD guardada usa Default sin adaptador y conserva la preferencia para 
   await expect(page.locator('.stage')).not.toHaveAttribute('data-preparando-calidad')
   expect(resources).toEqual([])
   await expect(page.locator('canvas[data-render=fotorealista]')).toHaveCount(0)
+  await expect(page.locator('#carga')).toBeHidden()
 })

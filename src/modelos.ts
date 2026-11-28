@@ -4,6 +4,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { assemblies, shapes, partRotation } from './shapes'
 
 const models = new Map<string, Promise<THREE.Group>>()
+const descargas = new Map<string, Promise<ArrayBuffer>>()
+const directorio = import.meta.env.BASE_URL + 'models/'
 const gltf = new GLTFLoader()
 // Small fittings share geometry across the tray thumbnail, the ghost and the physical model.
 const laton = new THREE.MeshStandardMaterial({ color: 0xc29852, metalness: .52, roughness: .38 })
@@ -68,7 +70,34 @@ function herrajes(asset: string, root: THREE.Group) {
   return root
 }
 
-export function loadModel(asset: string): Promise<THREE.Group> {
+/** A superseded prefetch may finish transferring, but must not parse or assemble
+ * its GLB in the middle of another journey. An explicit request can claim the bytes. */
+export async function anticiparModelo(asset: string, vigente: () => boolean): Promise<void> {
+  if (!vigente() || models.has(asset)) return
+  const parts = assemblies[asset]
+  if (parts) {
+    for (const hijo of new Set(parts.map(p => p.asset))) await anticiparModelo(hijo, vigente)
+  } else {
+    let bytes = descargas.get(asset)
+    if (!bytes) {
+      bytes = fetch(directorio + asset + '.glb').then(response => {
+        if (!response.ok) throw new Error('No se pudo cargar el modelo «' + asset + '».')
+        return response.arrayBuffer()
+      })
+      descargas.set(asset, bytes)
+    }
+    try {
+      await bytes
+      if (vigente()) await loadModel(asset, bytes)
+    } finally {
+      if (descargas.get(asset) === bytes) descargas.delete(asset)
+    }
+    return
+  }
+  if (vigente()) await loadModel(asset)
+}
+
+export function loadModel(asset: string, bytes = descargas.get(asset)): Promise<THREE.Group> {
   let model = models.get(asset)
   if (!model) {
     const parts = assemblies[asset]
@@ -83,7 +112,9 @@ export function loadModel(asset: string): Promise<THREE.Group> {
       models.set(asset, model)
       return model
     }
-    model = gltf.loadAsync(`${import.meta.env.BASE_URL}models/${asset}.glb`)
+    if (descargas.get(asset) === bytes) descargas.delete(asset)
+    const archivo = bytes ? bytes.then(data => gltf.parseAsync(data, directorio)) : gltf.loadAsync(directorio + asset + '.glb')
+    model = archivo
       .then(({ scene }) => { scene.userData.tukiAsset = asset; return scene })
       .catch(() => {
         models.delete(asset)

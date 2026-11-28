@@ -7,6 +7,24 @@ import type { Mesh, Scene } from 'three'
 // This browser option has worker scope, so it must be set for the entire file.
 test.use(process.platform === 'win32' ? { headless:true } : {})
 
+test('una mesa pendiente mantiene sus controles deshabilitados hasta poder usar las piezas', async ({ page }) => {
+  await page.addInitScript(() => window.tukiPrueba.sembrar({
+    completados: ['recta', 'curva', 'libro', 'taza'], audio: false, movimiento: 'reducido',
+  }))
+  let liberar!: () => void
+  const espera = new Promise<void>(resolve => { liberar = resolve })
+  await page.route('**/models/ramp.glb', async route => { await espera; await route.continue() })
+  try {
+    await page.goto('./?revision')
+    await page.locator('[data-action=jugar-vuelta]').click()
+    await expect(page.locator('[data-action=superior]')).toBeDisabled()
+    await expect(page.locator('#bandeja')).toHaveJSProperty('inert', true)
+  } finally { liberar() }
+  await expect(page.getByRole('button', { name: 'Vista superior' })).toBeEnabled()
+  await page.keyboard.press('t')
+  await expect(page.getByRole('dialog', { name: 'Piezas disponibles' })).toBeVisible()
+})
+
 test('la llegada a la mesa 05 deja fuera de cuadro el origen y solo dibuja las dos mesas del viaje', async ({ page }, testInfo) => {
   await page.setViewportSize({ width:1913, height:946 })
   await page.addInitScript(() => {
