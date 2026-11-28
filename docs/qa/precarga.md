@@ -10,6 +10,8 @@ Al terminar la animación de portada se anticipan los recursos del próximo desa
 
 Las 129 miniaturas WebP pesan 343.538 bytes entre los tres perfiles. Rampa, Canal y el resto de las herramientas reutilizan los modelos de previsualización que se prepararon para la edición. Los cables fijos de campaña usan recorridos precalculados. Una prueba los compara con el trazado físico original y el Taller recalcula los tramos afectados cuando cambia un obstáculo.
 
+En una grabación de Edge con Calidad Alta y tema oscuro, al volver de La curva a La recta se veía el destino durante un cuadro antes de arrancar la cámara. A los 1,367 s se ve la taza, a los 1,400 s aparece la mesa de La recta a oscuras y a los 1,433 s vuelve la taza. Three.js r187 reutilizaba la imagen de la precarga cuando el primer dibujo visible caía en el mismo cuadro de animación. Calidad ahora actualiza el color, la geometría y la oclusión de contacto para cada dibujo. La prueba de GPU de `qa/e2e/visuales.spec.ts` fija el reloj de animación, prepara un destino fuera de pantalla y lee el primer píxel visible de la vista de salida en ambos sentidos.
+
 Al reutilizar el primer dominó de una fila, los clones podían heredar una rotación de 180° alrededor de los ejes X y Z. Esto reflejaba las flechas al trazar por arriba de la taza de La curva. Ahora cada previa recibe la posición y la orientación completas con la misma función que coloca la pieza definitiva. Una prueba de navegador recorre ambos lados de la taza, compara la matriz que dibujó Three.js con cada ficha del editor y verifica el resultado al soltar el mouse.
 
 En el Taller, el formulario de creación espera al editor antes de guardar. La prueba de regresión demora la descarga de ese módulo y pulsa «Crear mesa» mientras sigue pendiente.

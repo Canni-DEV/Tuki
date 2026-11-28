@@ -110,6 +110,7 @@ export async function create(options: OpcionesVisuales): Promise<SesionVisual> {
   const effects: { dispose(): void }[] = []
   const pipelines = new Map<THREE.Camera, GPU.RenderPipeline>()
   const ambientPasses = new Map<THREE.Camera,{pipeline:GPU.RenderPipeline; target:GPU.RenderTarget}>()
+  let vistaContacto = {}
   let pipeline: GPU.RenderPipeline | undefined
   try {
     const loading=performance.now()
@@ -167,6 +168,9 @@ export async function create(options: OpcionesVisuales): Promise<SesionVisual> {
     const base=!options.effect||options.effect==='base', contactPass=options.effect==='contacto'
     const colorMask=base||contactPass
     const beauty = pass(scene, camera)
+    // A hidden destination draw and the first visible departure draw can share
+    // one animation tick. Each draw needs the color and contact of its own view.
+    beauty.updateBeforeType = GPU.NodeUpdateType.RENDER
     // RGB keeps the view normal; alpha marks HDR objects. Keep this in the
     // beauty pass only, so transmission and precompilation remain single-output.
     const hdrObject=uniform(1).onObjectUpdate(({material})=>material===fondo.suelo||material===fondo.pantalla.material?0:1)
@@ -192,6 +196,9 @@ export async function create(options: OpcionesVisuales): Promise<SesionVisual> {
       // Only solids and the floor contribute geometric depth. Material microdetail,
       // transparent editor guides and transmissive glass do not cast GTAO.
       const geometryPass=pass(scene,camera,{samples:0})
+      // AO and its filter both read this pass. Share its depth and normals
+      // within one view, including their nested renders.
+      geometryPass.onReference(() => vistaContacto)
       geometryPass.setLayers(contactLayer)
       geometryPass.setResolutionScale(high?1:.5)
       geometryPass.transparent=false
@@ -200,6 +207,7 @@ export async function create(options: OpcionesVisuales): Promise<SesionVisual> {
       geometryPass.overrideMaterial=normalsMaterial
       const geometricNormal=geometryPass.getTextureNode(), geometricDepth=geometryPass.getTextureNode('depth')
       const contact = ao(geometricDepth, geometricNormal, camera)
+      contact.updateBeforeType = GPU.NodeUpdateType.RENDER
       contact.radius.value = .009; contact.thickness.value = .012; contact.samples.value = high ? 24 : 12
       contact.resolutionScale = high ? 1 : .5; contact.useTemporalFiltering = false
       const filtered = denoise(contact.getTextureNode(), geometricDepth, geometricNormal, camera)
@@ -455,6 +463,7 @@ export async function create(options: OpcionesVisuales): Promise<SesionVisual> {
     try {
       const ambient = ambientPasses.get(camera)
       if (ambient && renderer instanceof GPU.WebGPURenderer) {
+        vistaContacto = {}
         const scale = high ? 1 : .5
         ambient.target.setSize(Math.max(1,Math.round(width*scale)),Math.max(1,Math.round(height*scale)))
         renderer.setRenderTarget(ambient.target); ambient.pipeline.render()
