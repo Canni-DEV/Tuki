@@ -83,6 +83,7 @@ try {
       }
       await ready('saved')
       await page.waitForFunction(()=>!!window.visualAudit.finished,null,{timeout:15000})
+      assert.equal(await page.locator('#carga').isVisible(),false,'Portada lista con el cartel de carga visible')
       if(cache==='fria')await page.unrouteAll({behavior:'wait'})
       const measured=await page.evaluate(()=>window.visualAudit)
       assert.equal(measured.defaultDraws,0,'No debe dibujarse Default en pantalla al recargar CALIDAD')

@@ -1,6 +1,11 @@
 import { expect, test, type Page } from './entorno'
 import { mesaLibrosTrazo, mesaPuenteTrazo } from '../libros-trazo'
 import type { PiezaColocada } from '../../src/types'
+import type { Scene } from 'three'
+
+declare global {
+  interface Window { matricesFilaDibujada: number[][] }
+}
 
 async function abrir(page: Page, mesa = mesaLibrosTrazo(), apariencia = 'claro') {
   await page.addInitScript(apariencia => window.tukiPrueba.sembrar({
@@ -19,6 +24,58 @@ async function mover(page: Page, x: number, y = .018, z = 0) {
   await page.mouse.move(punto.x, punto.y)
   await page.evaluate(() => new Promise(requestAnimationFrame))
 }
+
+test('la fila dibujada conserva la orientación al pasar por ambos lados de la taza', async ({ page }, info) => {
+  await page.addInitScript(() => {
+    window.tukiPrueba.sembrar({ completados: ['recta'], audio: false, movimiento: 'reducido' })
+    const hook = new EventTarget()
+    hook.addEventListener('observe', event => {
+      const scene = (event as CustomEvent).detail as Scene
+      if (!scene.isScene) return
+      scene.onAfterRender = () => {
+        const matrices: number[][] = []
+        scene.traverseVisible(objeto => {
+          if (objeto.userData.template?.startsWith('domino,')) matrices.push(objeto.matrixWorld.toArray())
+        })
+        if (matrices.length) window.matricesFilaDibujada = matrices
+      }
+    })
+    Object.assign(window, { __THREE_DEVTOOLS__: hook, matricesFilaDibujada: [] })
+  })
+  await page.goto('./?revision')
+  await page.locator('[data-action=jugar-curva]').click()
+  await page.getByRole('button', { name: 'Vista superior', exact: true }).click()
+  for (const lado of [-1, 1]) {
+    // Mirror the gesture about the cup's centre (z = .012), leaving equal clearance on both sides.
+    const inicioZ = lado < 0 ? 0 : .024
+    await page.getByRole('button', { name: 'Trazar fila', exact: true }).click()
+    await mover(page, -.082, 0, inicioZ)
+    await page.mouse.down()
+    for (let i = 1; i <= 20; i++) {
+      const t = i / 20
+      await mover(page, -.082 + .164 * t, 0, inicioZ + lado * .058 * Math.sin(Math.PI * t))
+    }
+    const previas = await page.evaluate(() => window.tukiQA.estado().previas)
+    expect(previas.length).toBeGreaterThan(4)
+    expect(previas.some(p => p.giroY > 100)).toBe(true)
+    expect(previas.some(p => p.giroY < 80)).toBe(true)
+    await expect.poll(() => page.evaluate(() => window.matricesFilaDibujada.length)).toBe(previas.length)
+    const matrices = await page.evaluate(() => window.matricesFilaDibujada)
+    for (const [i, pieza] of previas.entries()) {
+      const m = matrices[i], angulo = pieza.giroY * Math.PI / 180
+      // World-space translation, up and forward of the object actually drawn.
+      for (let eje = 0; eje < 3; eje++) expect(m[12 + eje]).toBeCloseTo(pieza.posicion[eje], 5)
+      expect(m[5]).toBeCloseTo(1, 5)
+      expect(m[8]).toBeCloseTo(Math.sin(angulo), 5)
+      expect(m[10]).toBeCloseTo(Math.cos(angulo), 5)
+    }
+    await page.screenshot({ path: info.outputPath(lado < 0 ? 'curva-arriba.png' : 'curva-abajo.png') })
+    await page.mouse.up()
+    await expect.poll(() => page.evaluate(() => window.tukiQA.estado().armado.piezas.map(p => [p.posicion, p.giroY])))
+      .toEqual(previas.map(p => [p.posicion, p.giroY]))
+    await page.getByRole('button', { name: 'Deshacer', exact: true }).click()
+  }
+})
 
 for (const apariencia of ['claro', 'oscuro']) test(`muestra el inicio antes del clic sin colocarlo (${apariencia})`, async ({ page }, info) => {
   await abrir(page, mesaLibrosTrazo(), apariencia)

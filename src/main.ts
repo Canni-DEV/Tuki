@@ -9,7 +9,8 @@ import { conectarCamara } from './gestos-camara'
 import type { ModoCamara } from './camara'
 import { fichaInventario, MenuInventario, type OpcionInventario } from './inventario'
 import { normalizarFavoritos } from './favoritos'
-import { loadModel } from './modelos'
+import { activosDeMesa, anticiparMesa } from './precarga'
+import { anticiparModelo } from './modelos'
 import { aprobaciones, claveComprobacion, perfiles } from './render/aprobacion'
 import { campana, variantes, nivelPorId } from './levels'
 type Editor = import('./editor').Editor
@@ -205,7 +206,7 @@ function limpiarIntento() {
   antes.clear()
   ahora.clear()
 }
-function cancelar() {
+function cancelar(dibujar = true) {
   entradaTrazo.cancelar()
   inicioFila = undefined
   intentoSeleccion = undefined
@@ -220,7 +221,7 @@ function cancelar() {
   previas = []
   motivo = null
   indicador()
-  redibujar()
+  if (dibujar) redibujar()
 }
 function cancelarParaCamara() {
   entradaTrazo.cancelar()
@@ -237,7 +238,16 @@ function cambiarModoCamara(modo: ModoCamara) {
   document.querySelector('[data-action=desplazar-vista]')?.setAttribute('aria-pressed', String(modo === 'desplazar'))
   canvas.classList.toggle('desplazar-vista', modo === 'desplazar')
 }
+function controlesDeMesaListos(listos: boolean) {
+  const pie = interfaz.querySelector<HTMLElement>('#bandeja')
+  if (!pie) return
+  pie.inert = !listos
+  for (const boton of interfaz.querySelectorAll<HTMLButtonElement>('[data-action=superior], [data-action=encuadrar], [data-action=desplazar-vista]'))
+    boton.disabled = !listos
+}
 function resetVista() {
+  navegacion.abort()
+  navegacion = new AbortController()
   cambiarModoCamara('orbitar')
   menuInventario.reiniciar()
   colocarVarias = false
@@ -247,6 +257,7 @@ function resetVista() {
   ultimoPuntero = undefined
   token++
   cargado = false
+  controlesDeMesaListos(false)
   errCarga = false
   cancelar()
   limpiarIntento()
@@ -299,6 +310,7 @@ async function preparar(modo: Encuadre, reintentar: () => void, n?: Nivel, armad
     const [visual] = await Promise.all([espacio.mostrar(modo, n, armado),
       modo === 'juego' ? initPhysics() : undefined])
     if (solicitud !== token) return
+    clearTimeout(espera)
     carga.hidden = true
     if(preferencias.visuales==='fotorealista' && !controlVisual) await elegirVisuales('fotorealista')
     return visual
@@ -315,10 +327,30 @@ async function inicio() {
   document.title = 'Tuki'
   const solicitud = token
   await preparar('inicio', inicio)
+  const n = proximo(preferencias) ?? campana[0]
   if (solicitud === token && !errCarga) {
-    const n = proximo(preferencias)
-    if (n) void Promise.all(n.fijos.map(p => loadModel(p.activo))).catch(() => {})
+    const anticipar = () => { if (solicitud === token) precargar(n) }
+    if (espacio?.entradaTerminada) anticipar()
+    else canvas.addEventListener('finportada', anticipar, { once: true, signal: navegacion.signal })
   }
+}
+
+let navegacion = new AbortController()
+let intencion = 0
+function precargar(n: Nivel) {
+  if (!espacio) return
+  const solicitud = token, turno = ++intencion
+  const vigente = () => solicitud === token && turno === intencion && !document.hidden && !espacio?.enTransicion
+  const perfil = espacio.perfilMiniaturas
+  void (async () => {
+    const visual = espacio?.mesaVisual
+    await anticiparMesa(n, editores.get(n.id)?.armado.piezas ?? [], perfil, vigente,
+      visual?.nivel === n ? tipo => visual.anticiparHerramienta(tipo, vigente) : undefined)
+    const siguiente = campana.find(c => c.requiere === n.id && libre(c))
+    if (vigente() && destino === 'desafios' && siguiente) {
+      await anticiparMesa(siguiente, editores.get(siguiente.id)?.armado.piezas ?? [], perfil, vigente)
+    }
+  })().catch(() => { /* Foreground loading retries speculative failures. */ })
 }
 async function selector(n = proximo(preferencias) ?? campana[0]) {
   resetVista()
@@ -329,7 +361,8 @@ async function selector(n = proximo(preferencias) ?? campana[0]) {
   pantalla('desafios', desafios(preferencias, n))
   interfaz.querySelector('.ficha[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   document.title = 'Desafíos · Tuki'
-  await preparar('seleccion', () => selector(n), n, editores.get(n.id)?.armado)
+  const visual = await preparar('seleccion', () => selector(n), n, editores.get(n.id)?.armado)
+  if (visual && nivelElegido === n && destino === 'desafios') precargar(n)
 }
 function libre(n: Nivel) {
   return disponible(n, preferencias)
@@ -522,16 +555,23 @@ async function duplicarMesa(id: string) {
 function nombrarMesa() {
   dialog.innerHTML = '<form><h2>Nueva mesa</h2><label>Nombre de la mesa <input required maxlength="80" id="nombre-mesa" autofocus></label><label>Formato<select id="formato-mesa">' + Object.entries(formatosMesa).map(([id,m])=>'<option value="'+id+'"'+(id==='clasica'?' selected':'')+'>'+m.nombre+'</option>').join('') + '</select></label><div class="edit-tools">' +
     button('cerrar', 'Cancelar') + '<button type="submit" class="primary">Crear mesa</button></div></form>'
-  dialog.querySelector('form')!.onsubmit = async event => {
+  const form = dialog.querySelector('form')!
+  const crear = form.querySelector<HTMLButtonElement>('button[type=submit]')!
+  form.onsubmit = async event => {
     event.preventDefault()
-    const nombre = dialog.querySelector('input')!.value.trim()
-    if (!nombre) return
-    dialog.close()
+    const nombre = form.querySelector('input')!.value.trim()
+    if (!nombre || crear.disabled) return
+    const formato = form.querySelector<HTMLSelectElement>('#formato-mesa')!.value as FormatoMesa
+    crear.disabled = true
     const solicitud = token
     try {
-      const entry = guardadoCreaciones.nueva(mesaNueva(nombre, dialog.querySelector<HTMLSelectElement>('#formato-mesa')!.value as FormatoMesa))
-      if (solicitud === token) await abrirCreacion(entry)
+      await cargarRuntime()
+      if (solicitud !== token || !dialog.open || !form.isConnected) return
+      const entry = guardadoCreaciones.nueva(mesaNueva(nombre, formato))
+      dialog.close()
+      await abrirCreacion(entry)
     } catch (error) { aviso(String((error as Error).message)) }
+    finally { crear.disabled = false }
   }
   if (!dialog.open) dialog.showModal()
 }
@@ -561,6 +601,10 @@ async function entrarEnPartida(n: Nivel, interno: boolean) {
   resetVista()
   const local = token
   carga.textContent = 'Preparando la mesa…'; carga.hidden = false
+  // The art does not depend on WASM or the saved editor. Start the known models
+  // while the runtime initializes. Mesa.preparar shares these promises and handles failures.
+  const previstos = editores.get(n.id)?.armado.piezas ?? []
+  for (const activo of activosDeMesa(n, previstos, true)) void anticiparModelo(activo, () => local === token).catch(() => {})
   await cargarRuntime()
   await initPhysics()
   if (local !== token) return
@@ -582,12 +626,14 @@ async function entrarEnPartida(n: Nivel, interno: boolean) {
   document.title = n.nombre + ' · Tuki'
   if (contextoDe(n) === 'campana') nivelElegido = n
   pantalla('partida', cabecera() + '<footer class="tray" id="bandeja"></footer>')
+  controlesDeMesaListos(false)
   canvas.setAttribute('aria-label', 'Mesa de ' + n.nombre)
   bandeja()
   const visual = await preparar('juego', () => abrir(n, interno), n, editor.armado)
   if (local !== token || !visual) return
   mesa = visual
   cargado = true
+  controlesDeMesaListos(true)
   const gl = canvas.getContext('webgl2')
   const ext = gl?.getExtension('WEBGL_debug_renderer_info')
   gpu = gl ? String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : ''
@@ -619,13 +665,24 @@ function opcionesInventario(): OpcionInventario[] {
 }
 function elegirPieza(tipo: TipoColocable, alternar = true) {
   if (!edicionDisponible() || !editor.disponibles(tipo) || (creacion && !permiteTipo(tipo, preferencias.completados))) return
+  const cambiaPanel = !!editor.seleccion || cableando || ajusteAbierto || herramienta === 'fila'
   if (!menuInventario.fijado) menuInventario.cerrar(false)
-  cancelar()
+  cancelar(false)
   herramienta = alternar && herramienta === tipo ? null : tipo
   plantilla = herramienta ? { tipo, giroY: nivel.fijos.find(p => p.rol === 'inicio')?.giroY ?? 0 } : undefined
   editor.seleccion = null
   ajusteAbierto = false
-  bandeja()
+  if (cambiaPanel) bandeja()
+  else {
+    menuInventario.marcarActiva(herramienta)
+    for (const ficha of app.querySelectorAll<HTMLButtonElement>('[data-tool]')) {
+      const activa = String(ficha.dataset.tool === herramienta)
+      if (ficha.getAttribute('aria-pressed') !== activa) ficha.setAttribute('aria-pressed', activa)
+    }
+    const seleccionar = app.querySelector<HTMLButtonElement>('[data-action=seleccionar]')
+    seleccionar?.classList.toggle('active', !herramienta)
+    seleccionar?.setAttribute('aria-pressed', String(!herramienta))
+  }
   redibujar()
   if (controlesRapidos()) focoMesa()
 }
@@ -1623,6 +1680,19 @@ function mostrarNombrePieza(ev: Event) {
   etiqueta.hidden = !pieza
   if (pieza) etiqueta.textContent = nombres[pieza.dataset.tool as TipoColocable]
 }
+// A pointer or keyboard pause on a challenge is a stronger hint than campaign order.
+let esperaFicha: ReturnType<typeof setTimeout> | undefined
+function anticiparFicha(ev: Event) {
+  const ficha = (ev.target as Element).closest<HTMLElement>('[data-level]')
+  if (!ficha || destino !== 'desafios') return
+  const n = nivelPorId(ficha.dataset.level as IdNivel)
+  clearTimeout(esperaFicha)
+  if (n !== nivelElegido && libre(n)) esperaFicha = setTimeout(() => {
+    if (ficha.isConnected && !espacio?.enTransicion && (ficha.matches(':hover') || ficha === document.activeElement)) precargar(n)
+  }, 100)
+}
+interfaz.addEventListener('pointerover', anticiparFicha)
+interfaz.addEventListener('focusin', anticiparFicha)
 interfaz.addEventListener('pointerover', mostrarNombrePieza)
 interfaz.addEventListener('focusin', mostrarNombrePieza)
 for (const evento of ['pointerout', 'focusout']) interfaz.addEventListener(evento, () => {
@@ -1813,7 +1883,7 @@ let actualizarBiblioteca: ReturnType<typeof setTimeout> | undefined
 function bibliotecaCambio() {
   clearTimeout(actualizarBiblioteca)
   actualizarBiblioteca = setTimeout(() => {
-    if (destino === 'biblioteca' && !dialog.open && !guardados.pendiente && !importandoArchivo && !copiandoMesa) void verBiblioteca()
+    if (destino === 'biblioteca' && !creacion && !jugandoDesafio && !dialog.open && !guardados.pendiente && !importandoArchivo && !copiandoMesa) void verBiblioteca()
   }, 0)
 }
 almacen.addEventListener('cambio', bibliotecaCambio)

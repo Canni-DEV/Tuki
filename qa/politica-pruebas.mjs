@@ -69,6 +69,15 @@ export function crearPlan(rutas) {
       nivel(id); continue
     }
     const modulo = /^src\/(.+)\.ts$/.exec(f)?.[1]
+    if (f === 'src/tendidos-campana.json' || f === 'art/bake_tendidos.mjs') {
+      agregar('tendidos de campaña', unit(['cables']), browser(['cables', 'navegacion']), true)
+      continue
+    }
+    if (modulo === 'precarga' || /^art\/(bake_miniaturas\.mjs|miniaturas\.ts)$/.test(f) || /^public\/miniaturas\//.test(f)) {
+      agregar('precarga y catálogo', unit(['render-inicio', 'render', 'portada']), browser(['apariencia', 'portada', 'visuales', 'navegacion', 'recuperacion', 'taller-controles']), true)
+      p.tiposRender = true
+      continue
+    }
     if (motor.has(modulo)) {
       agregar('motor: física completa', [], browser(['causalidad', 'prueba-edicion']), true)
       p.unitariasTodas = true

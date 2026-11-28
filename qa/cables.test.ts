@@ -2,6 +2,7 @@ import { beforeAll, expect, it } from 'vitest'
 import { SuperficiesCable, borne, type Tendido } from '../src/cables'
 import { Editor, validarPieza } from '../src/editor'
 import { niveles } from '../src/levels'
+import tendidos from '../src/tendidos-campana.json'
 import { initPhysics } from '../src/simulation'
 import { leerMesa, mesaNueva, nivelTaller } from '../src/taller'
 import { esMando, esReceptor, type PiezaColocada, type Vec3 } from '../src/types'
@@ -17,7 +18,14 @@ for (const nivel of niveles.filter(n => n.instalacion)) it(nivel.nombre + ' abre
   const editor = new Editor(nivel), instalacion = nivel.instalacion!
   const [c] = instalacion.conexiones
   const s = new SuperficiesCable(nivel, [])
-  for (const cable of instalacion.conexiones) comprobar(s, s.trazar(cable))
+  const esperados = instalacion.conexiones.map(cable => {
+    const ruta = s.trazar(cable)
+    comprobar(s, ruta)
+    const limites = s.limitesRuta(ruta)
+    return { mando: cable.mando, receptor: cable.receptor, tramos: ruta.map(t => t.map(p => p.toArray())),
+      min: limites.min.toArray(), max: limites.max.toArray() }
+  })
+  expect(tendidos[nivel.id as keyof typeof tendidos] ?? [], 'Regenerar con node art/bake_tendidos.mjs').toEqual(esperados)
   expect(editor.armado.piezas).toEqual([])
   for (const p of instalacion.dispositivos) {
     expect(editor.disponibles(p.tipo)).toBe(0)

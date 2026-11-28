@@ -47,13 +47,14 @@ export class PresentacionRender {
     scene.traverseVisible(o => {
       if (o.userData.tukiFondo) return // Each renderer owns its full-screen background.
       if (!(o instanceof THREE.Mesh || o instanceof THREE.Line || o instanceof THREE.Points || o instanceof THREE.Sprite)) return
-      let asset = '', piece = '', parent: THREE.Object3D | null = o, grupoPuntos: string | undefined
+      let asset = '', piece = '', parent: THREE.Object3D | null = o, grupoPuntos: string | undefined, estacion: string | undefined
       while (parent) {
         asset ||= parent.userData.tukiAsset ?? ''; piece ||= parent.userData.piece ?? ''
+        estacion ??= parent.userData.estacion
         if (parent.name.startsWith('pipset_')) grupoPuntos = parent.name
         parent = parent.parent
       }
-      objects.push({ id: o.uuid, name: o.name, type: o.type, asset, piece,
+      objects.push({ id: o.uuid, name: o.name, type: o.type, asset, piece, estacion,
         ...(grupoPuntos && { grupoPuntos }),
         matrix: o.matrixWorld.toArray(), renderOrder: o.renderOrder, castShadow: o.castShadow, receiveShadow: o.receiveShadow,
         geometry: o instanceof THREE.Sprite ? undefined : geometry(o.geometry),

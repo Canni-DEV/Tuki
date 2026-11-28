@@ -4,9 +4,11 @@ import { niveles } from './levels'
 import { instance, loadModel, tableFrame } from './modelos'
 import { cantidadPortada, dibujarPortada, duracionPortada } from './portada'
 import type { Mesa } from './scene'
-import type { Armado, IdNivel, Nivel, TipoColocable } from './types'
+import { contextoDe, type Armado, type IdNivel, type Nivel } from './types'
+import type { PerfilMiniaturas } from './precarga'
 import { fondoVisual } from './fondo'
 import { FondoWebGL } from './render/fondo-webgl'
+import { instalarSombrasWebGL } from './render/sombras-webgl'
 import { acotarVista, altoPerspectiva, campoVertical, configurarCamara, distanciaPerspectiva, ejesVista, esquinas, limitesCamara, trasladarVista, type CamaraJuego, type ProyeccionCamara, type MovimientoCamara, type Vista } from './camara'
 
 export type Encuadre = 'inicio' | 'seleccion' | 'juego'
@@ -45,8 +47,9 @@ function conSombras(contenido: THREE.Box3, foco?: THREE.Vector3) {
   return limites
 }
 
-// Bounds in table coordinates, including the shadow cast onto the floor.
-function limitesVisibles(grupo: THREE.Group, oscuro: boolean) {
+// Measure the meshes once in table coordinates. The sun and the local lamp
+// project different footprints onto the floor.
+function limitesDeParada(grupo: THREE.Group, oscuro: boolean) {
   grupo.updateWorldMatrix(true, true)
   const limites = new THREE.Box3(), parte = new THREE.Box3()
   grupo.traverseVisible(objeto => {
@@ -56,7 +59,8 @@ function limitesVisibles(grupo: THREE.Group, oscuro: boolean) {
     limites.union(parte.copy(geometria.boundingBox!).applyMatrix4(objeto.matrixWorld))
   })
   limites.translate(grupo.position.clone().negate())
-  return conSombras(limites, oscuro ? focoNocturno(limites) : undefined)
+  const sol = conSombras(limites)
+  return { sol, visibles: oscuro ? conSombras(limites, focoNocturno(limites)) : sol }
 }
 
 // Scale the travel vector until the other table clears at least one edge of this framing.
@@ -107,6 +111,9 @@ export class Espacio {
   private portada: Parada = { id: 'inicio', grupo: new THREE.Group() }
   private actual = this.portada
   private salida?: Parada
+  private anterior?: Mesa
+  private preparandoViaje = false
+  private destinoOculto?: THREE.WebGLRenderTarget
   private fila: THREE.Group[] = []
   private baseLista?: Promise<void>
   private inicioCaida?: number
@@ -120,7 +127,10 @@ export class Espacio {
   private sucia = true
   /** An isolated renderer may consume the view; simulation and camera stay here. */
   renderAlternativo?: (scene: THREE.Scene, camera: CamaraJuego, t: number) => void
-  miniaturasFotorealistas?: Map<TipoColocable,string>
+  calentarAlternativo?: (escena: THREE.Scene, camara: CamaraJuego) => Promise<void>
+  perfilMiniaturas: PerfilMiniaturas = 'actual'
+  get entradaTerminada() { return this.finCaida }
+  get enTransicion() { return this.preparandoViaje || !!this.viaje }
   get mesaVisual() { return this.activa }
   contextoPerdido = false
   private pausasAnimacion = new Set<'contexto' | 'visuales'>()
@@ -139,6 +149,7 @@ export class Espacio {
   constructor(readonly canvas: HTMLCanvasElement, private proyeccionActual: ProyeccionCamara = 'ortografica') {
     const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'high-performance' })
     if (!gl) throw new Error('Para jugar Tuki necesitás WebGL 2 con aceleración gráfica.')
+    instalarSombrasWebGL()
     this.renderer = new THREE.WebGLRenderer({ canvas, context: gl, antialias: true, alpha: true })
     canvas.addEventListener('webglcontextlost', ev => {
       ev.preventDefault(); this.contextoPerdido = true; this.pausarAnimaciones(true, 'contexto')
@@ -175,6 +186,7 @@ export class Espacio {
     // below ground, and transparent overlays can preserve the backdrop mask.
     this.suelo.renderOrder = -9999
     this.suelo.userData.tukiAsset='floor'
+    this.portada.grupo.userData.estacion = this.portada.grupo.uuid
     this.scene.add(this.fondo.pantalla, this.suelo, this.portada.grupo, this.luz, this.luz.target,
       this.nocturna, this.nocturna.target, this.relleno, this.relleno.target, this.ambiente)
     this.aplicarApariencia(document.documentElement.dataset.apariencia === 'oscuro')
@@ -218,13 +230,17 @@ export class Espacio {
 
   cancelarViaje() {
     this.solicitud++
+    this.preparandoViaje = false
     this.viaje?.fin()
     this.viaje = undefined
   }
 
   private retirar(parada: Parada) {
-    if (parada.mesa) parada.mesa.dispose()
-    else parada.grupo.removeFromParent()
+    parada.grupo.removeFromParent()
+    if (!parada.mesa) return
+    if (contextoDe(parada.mesa.nivel) !== 'campana') { parada.mesa.dispose(); return }
+    this.anterior?.dispose()
+    this.anterior = parada.mesa
   }
 
   async mostrar(modo: Encuadre, nivel?: Nivel, armado?: Armado): Promise<Mesa | undefined> {
@@ -235,12 +251,17 @@ export class Espacio {
     if (solicitud !== this.solicitud) return
     const presentes = this.salida ? [this.actual, this.salida] : [this.actual]
     const existente = presentes.find(p => p.id === id && p.mesa?.nivel === nivel)
-    const modulo = nivel && !existente ? await import('./scene') : undefined
+    const guardada = nivel && this.anterior?.nivel === nivel ? this.anterior : undefined
+    const modulo = nivel && !existente && !guardada ? await import('./scene') : undefined
     if (solicitud !== this.solicitud) return
-    const mesa = existente?.mesa ?? (nivel && modulo ? new modulo.Mesa(this, nivel) : undefined)
+    if (guardada) {
+      this.anterior = undefined
+      guardada.aplicarApariencia(this.noche)
+    }
+    const mesa = existente?.mesa ?? guardada ?? (nivel && modulo ? new modulo.Mesa(this, nivel) : undefined)
     const destino = existente ?? (mesa ? { id, mesa, grupo: mesa.grupo } : this.portada)
     try {
-      await mesa?.preparar(armado?.piezas ?? [], modo === 'juego')
+      await mesa?.preparar(armado?.piezas ?? [], modo === 'juego', () => solicitud === this.solicitud)
     } catch (e) {
       if (!existente) mesa?.dispose()
       throw e
@@ -260,44 +281,86 @@ export class Espacio {
     this.automatica = true
     const baseDestino = (existente ?? origen).grupo.position.clone()
     destino.grupo.position.set(0, 0, 0)
+    destino.grupo.userData.estacion = destino.grupo.uuid
     this.scene.add(destino.grupo)
     mesa?.dibujar(armado?.piezas ?? [], null, [], null, undefined, armado?.conexiones)
     const hasta = this.encuadreInicial()
-    if (!existente && !misma) {
-      const paso = posicionGrilla(id).sub(posicionGrilla(origen.id))
-      const aspecto = this.width / this.height
-      const local = { ...desde, centro: desde.centro.clone().sub(origen.grupo.position) }
-      const limitesDestino = limitesVisibles(destino.grupo, this.noche), limitesOrigen = limitesVisibles(origen.grupo, this.noche)
-      const separar = () => Math.max(1, escalaParaSalir(local, limitesDestino, paso, aspecto, this.proyeccion),
-        escalaParaSalir(hasta, limitesOrigen, paso.clone().negate(), aspecto, this.proyeccion))
-      let escala = separar()
-      // Below the horizon, a table travelling straight away can stay in view
-      // forever. Choose a lateral travel direction without changing the camera.
-      for (let i=0; !Number.isFinite(escala) && i<3; i++) {
-        paso.applyAxisAngle(new THREE.Vector3(0,1,0),Math.PI/2); escala = separar()
+    if (this.salida) {
+      const entrada = limitesDeParada(destino.grupo, this.noche)
+      const salida = limitesDeParada(this.salida.grupo, this.noche)
+      if (!existente && !misma) {
+        const paso = posicionGrilla(id).sub(posicionGrilla(origen.id))
+        const aspecto = this.width / this.height
+        const local = { ...desde, centro: desde.centro.clone().sub(origen.grupo.position) }
+        const separar = () => Math.max(1, escalaParaSalir(local, entrada.visibles, paso, aspecto, this.proyeccion),
+          escalaParaSalir(hasta, salida.visibles, paso.clone().negate(), aspecto, this.proyeccion))
+        let escala = separar()
+        // Below the horizon, a table travelling straight away can stay in view
+        // forever. Choose a lateral travel direction without changing the camera.
+        for (let i=0; !Number.isFinite(escala) && i<3; i++) {
+          paso.applyAxisAngle(new THREE.Vector3(0,1,0),Math.PI/2); escala = separar()
+        }
+        baseDestino.addScaledVector(paso, escala)
       }
-      baseDestino.addScaledVector(paso, escala)
+      this.salida.grupo.position.sub(baseDestino)
+      salida.sol.translate(this.salida.grupo.position)
+      const conjunto = entrada.sol.clone().union(salida.sol)
+      this.encuadrarSol(conjunto.getCenter(new THREE.Vector3()), alcanceLuz(conjunto), [entrada.sol, salida.sol])
     }
     // Rebase both camera and departure by the same amount. Gameplay stays at local (0, 0, 0).
     desde.centro.sub(baseDestino)
-    this.salida?.grupo.position.sub(baseDestino)
     for (const p of presentes) if (p !== this.salida && p !== destino) this.retirar(p)
     this.aplicar(desde)
     this.scene.updateMatrixWorld(true)
+    if (mesa && !this.contextoPerdido && !this.pausasAnimacion.size && (!existente || modo === 'juego')) {
+      this.preparandoViaje = true
+      try {
+        await this.calentarDestino(hasta, modo === 'juego' ? mesa.muestrasDeEdicion() : undefined)
+      } finally {
+        if (solicitud === this.solicitud) this.preparandoViaje = false
+      }
+      if (solicitud !== this.solicitud) return
+    }
     if (this.lista && !reducido() && !this.pausasAnimacion.size) {
       await new Promise<void>(fin => {
         this.viaje = { desde, hasta, inicio: performance.now(), duracion: misma ? 350 : 700, arco: misma ? 0 : .26, fin }
       })
     } else {
       this.aplicar(hasta)
+      this.terminarEncuadre()
     }
     if (solicitud !== this.solicitud) return
+    return mesa
+  }
+
+  private terminarEncuadre() {
     this.lista = true
     if (this.salida) this.retirar(this.salida)
     this.salida = undefined
     this.actualizarLuz()
-    this.invalidar()
-    return mesa
+  }
+
+  private calentarDestino(vista: Vista, muestras?: THREE.Group) {
+    const camera = this.camera.clone()
+    configurarCamara(camera, vista, this.width, this.height)
+    if (muestras) {
+      muestras.position.copy(vista.centro)
+      this.scene.add(muestras)
+    }
+    const anterior = this.renderer.getRenderTarget()
+    try {
+      if (this.calentarAlternativo) return this.calentarAlternativo(this.scene, camera)
+      // Compile for the canvas too: Three uses a different tone mapping on render targets.
+      this.renderer.compile(this.scene, camera)
+      const target = this.destinoOculto ??= new THREE.WebGLRenderTarget(96, 96)
+      this.renderer.setRenderTarget(target)
+      this.renderer.render(this.scene, camera)
+      return this.renderer.readRenderTargetPixelsAsync(target, 0, 0, 1, 1, new Uint8Array(4))
+    } finally {
+      this.renderer.setRenderTarget(anterior)
+      muestras?.removeFromParent()
+      muestras?.clear()
+    }
   }
 
   private encuadreInicial(): Vista {
@@ -352,8 +415,11 @@ export class Espacio {
     const centro = this.vista.centro
     configurarCamara(this.camera, this.vista, this.width, this.height)
     if (!this.activa || this.encuadre !== 'juego' || this.viaje) {
-      this.luz.target.position.copy(centro)
-      this.luz.position.copy(centro).addScaledVector(direccionSol, this.distanciaLuz/direccionSol.length())
+      // The two-table shadow map stays fixed through warm-up, motion and interruptions.
+      if (!this.salida) {
+        this.luz.target.position.copy(centro)
+        this.luz.position.copy(centro).addScaledVector(direccionSol, this.distanciaLuz/direccionSol.length())
+      }
       this.posicionarNocturna(centro, Math.max(1.35, this.distanciaLuz))
     }
     // Fill has a fixed direction in the room, independent of camera orbit or travel.
@@ -437,23 +503,35 @@ export class Espacio {
     camara.updateProjectionMatrix()
   }
 
+  private encuadrarSol(centro: THREE.Vector3, distancia: number, coberturas: THREE.Box3[]) {
+    this.luz.target.position.copy(centro)
+    this.luz.position.copy(centro).addScaledVector(direccionSol, distancia / direccionSol.length())
+    const cam = this.luz.shadow.camera
+    cam.position.copy(this.luz.position); cam.lookAt(centro); cam.updateMatrixWorld(true)
+    // Project each footprint separately to keep a diagonal trip's map tight.
+    const luz = new THREE.Box3().setFromPoints(coberturas.flatMap(esquinas).map(p => p.applyMatrix4(cam.matrixWorldInverse)))
+    Object.assign(cam, { left: luz.min.x-.03, right: luz.max.x+.03, bottom: luz.min.y-.03, top: luz.max.y+.03,
+      near: Math.max(.001, -luz.max.z-.03), far: Math.max(.1, -luz.min.z+.03) })
+    cam.updateProjectionMatrix()
+  }
+
   actualizarLuz() {
     const contenido = this.activa?.contenidoCamara
     if (!contenido || contenido.isEmpty()) {
       this.distanciaLuz = direccionSol.length()
-      this.luz.target.position.copy(this.vista.centro)
-      this.luz.position.copy(this.vista.centro).add(direccionSol)
       this.posicionarNocturna(this.vista.centro, 1.35)
-      Object.assign(this.luz.shadow.camera, { left: -.48, right: .48, top: .39, bottom: -.39, near: .02, far: 1.7 })
-      this.luz.shadow.camera.updateProjectionMatrix()
+      if (!this.salida) {
+        this.luz.target.position.copy(this.vista.centro)
+        this.luz.position.copy(this.vista.centro).add(direccionSol)
+        Object.assign(this.luz.shadow.camera, { left: -.48, right: .48, top: .39, bottom: -.39, near: .02, far: 1.7 })
+        this.luz.shadow.camera.updateProjectionMatrix()
+      }
       this.invalidar()
       return
     }
     const centro = contenido.getCenter(new THREE.Vector3())
     const alcance = alcanceLuz(contenido)
     this.distanciaLuz = alcance
-    this.luz.target.position.copy(centro)
-    this.luz.position.copy(centro).addScaledVector(direccionSol.clone().normalize(), alcance)
     this.posicionarNocturna(centro, alcance)
     const sombra = this.nocturna.shadow, perspectiva = sombra.camera
     perspectiva.position.copy(this.nocturna.position)
@@ -466,13 +544,7 @@ export class Espacio {
     perspectiva.near = Math.max(.02, Math.min(...puntos.map(p => -p.z)) - .03)
     perspectiva.far = Math.max(...puntos.map(p => -p.z)) + .03
     this.ajustarProfundidadNocturna(alcance)
-    const cam = this.luz.shadow.camera
-    cam.position.copy(this.luz.position); cam.lookAt(centro); cam.updateMatrixWorld(true)
-    const cobertura = conSombras(contenido)
-    const luz = new THREE.Box3().setFromPoints(esquinas(cobertura).map(p => p.applyMatrix4(cam.matrixWorldInverse)))
-    Object.assign(cam, { left: luz.min.x-.03, right: luz.max.x+.03, bottom: luz.min.y-.03, top: luz.max.y+.03,
-      near: Math.max(.001, -luz.max.z-.03), far: Math.max(.1, -luz.min.z+.03) })
-    cam.updateProjectionMatrix()
+    if (!this.salida) this.encuadrarSol(centro, alcance, [conSombras(contenido)])
     this.invalidar()
   }
   private resize() {
@@ -507,15 +579,17 @@ export class Espacio {
   /** Used by the isolated acceptance scene; shared GLB resources remain cached. */
   dispose() {
     this.cancelarViaje(); this.resizeObserver.disconnect()
-    this.actual.mesa?.dispose(); this.salida?.mesa?.dispose()
+    this.actual.mesa?.dispose(); this.salida?.mesa?.dispose(); this.anterior?.dispose()
+    this.destinoOculto?.dispose()
     this.entorno?.dispose(); this.suelo.geometry.dispose(); this.fondo.dispose()
     this.luz.shadow.dispose(); this.nocturna.shadow.dispose()
     this.renderer.dispose(); this.renderer.forceContextLoss(); this.scene.clear()
   }
 
   render(t: number) {
-    if (this.contextoPerdido || this.pausasAnimacion.size) return
+    if (this.contextoPerdido || this.pausasAnimacion.size || this.preparandoViaje) return
     const viaje = this.viaje
+    let llegada = false
     if (viaje) {
       const u = reducido() ? 1 : Math.min(1, Math.max(0, (t - viaje.inicio) / viaje.duracion))
       const k = u*u*(3 - 2*u), subida = Math.sin(k * Math.PI) * viaje.arco
@@ -523,19 +597,28 @@ export class Espacio {
         alto: THREE.MathUtils.lerp(viaje.desde.alto, viaje.hasta.alto, k) + subida,
         azimut: viaje.desde.azimut + Math.atan2(Math.sin(viaje.hasta.azimut-viaje.desde.azimut), Math.cos(viaje.hasta.azimut-viaje.desde.azimut))*k,
         elevacion: THREE.MathUtils.lerp(viaje.desde.elevacion, viaje.hasta.elevacion, k) + subida })
-      if (u === 1) { this.viaje = undefined; viaje.fin() }
+      llegada = u === 1
     }
     if (this.actual === this.portada && this.fila.length && !this.finCaida) {
       this.inicioCaida ??= t
       const tiempo = reducido() ? duracionPortada : t - this.inicioCaida
       dibujarPortada(this.fila, tiempo)
       this.finCaida = tiempo >= duracionPortada
+      if (this.finCaida) this.canvas.dispatchEvent(new Event('finportada'))
       this.invalidar()
     }
     if (this.sucia) {
       if (this.renderAlternativo) this.renderAlternativo(this.scene, this.camera, t)
       else this.renderer.render(this.scene, this.camera)
       this.sucia = false
+    }
+    // Present the exact arrival pose before retiring the departure, even if
+    // the preceding animation frame was still in the middle of the trip.
+    if (llegada && viaje) {
+      this.viaje = undefined
+      this.terminarEncuadre()
+      this.invalidar()
+      viaje.fin()
     }
   }
 }

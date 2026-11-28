@@ -1,7 +1,7 @@
 import type { Espacio } from '../espacio'
 import type { Calidad, ModuloVisual, SesionVisual } from './contrato'
 import { PresentacionRender } from './presentacion'
-import type { TipoColocable } from '../types'
+import { estadoIconos, prepararIconos } from '../precarga'
 import { aprobaciones, perfiles } from './aprobacion'
 import type { InformeSondeo } from './sondeo'
 
@@ -23,38 +23,15 @@ export class ControlVisual {
   private session?: SesionVisual
   private canvas?: HTMLCanvasElement
   private presentation = new PresentacionRender()
-  private thumbnails=new Map<TipoColocable,string>()
-  private thumbnailJob=false
-  private catalogVersion=''
-  private thumbnailError=''
   constructor(private space: Espacio, private pause: (paused:boolean)=>void, private changed: (state:EstadoVisual)=>void) {}
   private notify(values: Partial<EstadoVisual>) { Object.assign(this.state,values); this.changed({...this.state}) }
   private frame() { return this.presentation.capture(this.space.scene,this.space.camera,this.space.width,this.space.height,this.space.oscuro) }
   private draw() {
-    try { this.session?.update(this.frame()); this.session?.render(); void this.prepareThumbnails() }
+    try { this.session?.update(this.frame()); this.session?.render() }
     catch (error) { this.fail(error instanceof Error ? error.message : String(error)) }
   }
   private fail(reason: string) {
     this.stop(); this.notify({message:reason+' Se activó Default para esta sesión.'})
-  }
-  private async prepareThumbnails() {
-    if(this.thumbnailJob||!this.session||!this.state.active)return
-    const mesa=this.space.mesaVisual,version=mesa?mesa.grupo.uuid+':'+mesa.revisionCatalogo:''
-    if(!mesa||version===this.catalogVersion)return
-    this.catalogVersion=version
-    const generation=this.generation,session=this.session
-    this.thumbnailJob=true
-    try {
-      const frames=mesa.capturarMiniaturas((scene,camera)=>this.presentation.capture(scene,camera,120,120,false))
-      for(const [type,frame] of frames??[]) {
-        if(this.thumbnails.has(type))continue
-        const image=await session.thumbnail(frame)
-        if(generation!==this.generation)return
-        this.thumbnails.set(type,image)
-        this.space.canvas.dispatchEvent(new Event('miniaturasvisuales'))
-      }
-    } catch (error) { if(generation===this.generation)this.thumbnailError=String(error) /* Keep the original thumbnail usable. */ }
-    finally {if(generation===this.generation)this.thumbnailJob=false}
   }
   async activate(quality: Calidad, repeat = false): Promise<boolean> {
     this.stop(); const generation = this.generation, abort = new AbortController(); this.abort = abort
@@ -104,25 +81,39 @@ export class ControlVisual {
       session.update(this.frame())
       await session.compile()
       abort.signal.throwIfAborted()
-      session.render();await session.waitForGPU();abort.signal.throwIfAborted()
+      session.render()
+      const mesa = this.space.mesaVisual
+      await Promise.all([session.waitForGPU(), mesa && prepararIconos(selected, mesa.nivel)])
+      abort.signal.throwIfAborted()
       if(generation!==this.generation||!this.session)return false
-      this.space.renderAlternativo=()=>this.draw();this.space.invalidar()
+      this.space.renderAlternativo=()=>this.draw()
+      this.space.calentarAlternativo=async (scene,camera)=>{
+        try {
+          const frame=this.presentation.capture(scene,camera,this.space.width,this.space.height,this.space.oscuro)
+          await session.calentarDestino(frame)
+        } catch (error) {
+          if (generation===this.generation) this.fail(String(error))
+        }
+      }
+      this.space.invalidar()
       // Reveal only a completed player frame. Intro time is still paused here.
       this.canvas!.style.visibility='visible'
-      this.space.miniaturasFotorealistas=this.thumbnails
+      this.space.perfilMiniaturas=selected
+      this.space.canvas.dispatchEvent(new Event('miniaturasvisuales'))
       this.notify({busy:false,active:true,message:selected===quality?'Calidad lista.':`Calidad lista en ${selected==='alta'?'Alta':'Equilibrada'}; el perfil solicitado no está aprobado.`})
-      this.pause(false);void this.prepareThumbnails();return true
+      this.pause(false);return true
     } catch(error) {
       if(generation===this.generation) this.fail(error instanceof Error?error.message:String(error))
       return false
     } finally {clearTimeout(timeout)}
   }
-  statistics() {return { ...this.state, check:aprobaciones.read(), renderer:this.session?.statistics(), thumbnails:this.thumbnails.size, thumbnailError:this.thumbnailError}}
+  statistics() {return { ...this.state, check:aprobaciones.read(), renderer:this.session?.statistics(),
+    ...(this.state.active ? estadoIconos(this.state.quality) : {thumbnails:0,thumbnailError:''}) }}
   simulateDeviceLoss() { this.session?.simulateDeviceLoss() }
   stop() {
     this.generation++;this.abort?.abort(new DOMException('Preparación cancelada.','AbortError'));this.abort=undefined
     this.space.renderAlternativo=undefined;this.session?.dispose();this.session=undefined
-    this.thumbnails=new Map();this.thumbnailJob=false;this.catalogVersion='';this.thumbnailError='';this.space.miniaturasFotorealistas=undefined
+    this.space.calentarAlternativo=undefined;this.space.perfilMiniaturas='actual'
     this.space.canvas.dispatchEvent(new Event('miniaturasvisuales'))
     this.canvas?.remove();this.canvas=undefined;this.space.invalidar();this.pause(false)
     this.notify({active:false,busy:false,message:''})
