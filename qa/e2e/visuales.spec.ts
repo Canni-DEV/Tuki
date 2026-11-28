@@ -1,5 +1,66 @@
 import { test, expect } from './entorno'
 import type { CuadroVisual, ModuloVisual } from '../../src/render/contrato'
+import type { OrthographicCamera, Scene, SpotLight, WebGLRenderer } from 'three'
+
+test('Default ilumina las tapas del desafío 06 y conserva la sombra entre los libros', async ({ page }) => {
+  await page.setViewportSize({width: 960, height: 540})
+  await page.addInitScript(() => {
+    window.tukiPrueba.sembrar({completados: ['recta','curva','libro','taza','vuelta'], apariencia: 'oscuro', audio: false, movimiento: 'reducido'})
+    const hook = new EventTarget()
+    hook.addEventListener('observe', event => {
+      const scene = (event as CustomEvent).detail as Scene
+      if (!scene.isScene) return
+      scene.onAfterRender = (renderer, _, camera) => {
+        if (renderer.getRenderTarget() || !scene.children.some(o => o.type === 'SpotLight')) return
+        Object.assign(window, { escenaSombras: { scene, renderer, camera } })
+      }
+    })
+    Object.assign(window, { __THREE_DEVTOOLS__: hook })
+  })
+  await page.goto('./?revision')
+  await page.getByRole('button', {name: 'Desafíos', exact: true}).click()
+  await page.locator('[data-level=bajada]').click()
+  await page.locator('[data-action=jugar-bajada]').click()
+  await expect(page.getByRole('button', {name:'Empujar'})).toBeEnabled()
+  const diferencias = await page.evaluate(() => {
+    const { scene, renderer, camera: original } = (window as unknown as {
+      escenaSombras: { scene: Scene; renderer: WebGLRenderer; camera: OrthographicCamera }
+    }).escenaSombras
+    const foco = scene.children.find(o => o.type === 'SpotLight') as SpotLight
+    const camera = original.clone()
+    const gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight
+    const az = 41.76 * Math.PI/180, el = 26.2 * Math.PI/180
+    const centro = camera.position.clone().set(.12, .075, .03)
+    camera.position.set(Math.sin(az)*Math.cos(el), Math.sin(el), Math.cos(az)*Math.cos(el)).multiplyScalar(1.35).add(centro)
+    camera.lookAt(centro)
+    Object.assign(camera, { left: -.23*w/h, right: .23*w/h, top: .23, bottom: -.23 })
+    camera.updateProjectionMatrix()
+    function capturar() {
+      renderer.render(scene, camera)
+      const pixels = new Uint8Array(w*h*4)
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      return pixels
+    }
+    const actual = capturar()
+    const intensidad = foco.shadow.intensity
+    foco.shadow.intensity = 0
+    const sinSombras = capturar()
+    foco.shadow.intensity = intensidad
+    function medir(x: number, y: number, z: number) {
+      const valores: number[] = []
+      for (let i=0; i<15; i++) for (let j=0; j<5; j++) {
+        const p = centro.clone().set(x+i*.0006, y, z+j*.0006).project(camera)
+        const pixel = 4*(Math.floor((p.y+1)*h/2)*w + Math.floor((p.x+1)*w/2))
+        valores.push(sinSombras[pixel+1] - actual[pixel+1])
+      }
+      return valores.sort((a,b)=>a-b)
+    }
+    return { iluminada: medir(-.169, .130, -.017), bajoLibro: medir(-.094, .099, -.02) }
+  })
+  // The flat red cover is fully lit; the overhanging book still shades the atlas.
+  expect(diferencias.iluminada.at(-1)).toBeLessThanOrEqual(2)
+  expect(diferencias.bajoLibro[0]).toBeGreaterThan(12)
+})
 
 test('Calidad con GPU real conserva la salida si la precarga termina en el mismo cuadro', async ({ page, browserName }) => {
   test.skip(process.env.TUKI_PERF !== '1' || browserName !== 'chromium', 'Requiere WebGPU de escritorio.')

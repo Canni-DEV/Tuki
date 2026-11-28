@@ -62,7 +62,7 @@ export async function create(options: OpcionesVisuales): Promise<SesionVisual> {
   for (const l of [sun, lamp]) {
     l.castShadow = true; l.shadow.mapSize.setScalar(high ? 4096 : 2048)
     l.shadow.bias = -.00008; l.shadow.normalBias = .00015; l.shadow.radius = high ? 12 : 6
-    if(gpu)Object.assign(l.shadow,{filterNode:sombraEstable(l.shadow.radius,l.shadow.mapSize.x)})
+    if(gpu)Object.assign(l.shadow,{filterNode:sombraEstable(l)})
     scene.add(l, l.target)
   }
   scene.add(fill)

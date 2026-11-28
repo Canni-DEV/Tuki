@@ -8,6 +8,7 @@ import { contextoDe, type Armado, type IdNivel, type Nivel } from './types'
 import type { PerfilMiniaturas } from './precarga'
 import { fondoVisual } from './fondo'
 import { FondoWebGL } from './render/fondo-webgl'
+import { instalarSombrasWebGL } from './render/sombras-webgl'
 import { acotarVista, altoPerspectiva, campoVertical, configurarCamara, distanciaPerspectiva, ejesVista, esquinas, limitesCamara, trasladarVista, type CamaraJuego, type ProyeccionCamara, type MovimientoCamara, type Vista } from './camara'
 
 export type Encuadre = 'inicio' | 'seleccion' | 'juego'
@@ -148,6 +149,7 @@ export class Espacio {
   constructor(readonly canvas: HTMLCanvasElement, private proyeccionActual: ProyeccionCamara = 'ortografica') {
     const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'high-performance' })
     if (!gl) throw new Error('Para jugar Tuki necesitás WebGL 2 con aceleración gráfica.')
+    instalarSombrasWebGL()
     this.renderer = new THREE.WebGLRenderer({ canvas, context: gl, antialias: true, alpha: true })
     canvas.addEventListener('webglcontextlost', ev => {
       ev.preventDefault(); this.contextoPerdido = true; this.pausarAnimaciones(true, 'contexto')
