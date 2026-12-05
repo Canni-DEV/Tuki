@@ -2,16 +2,16 @@
   "nombre": "Esperá al puente",
   "armado": {
     "nivel": "espera",
-    "revision": 2,
+    "revision": 4,
     "perfilFisico": "dispositivos-1",
     "piezas": [
       {
         "id": "d1",
         "tipo": "domino",
         "posicion": [
-          -0.238,
-          0.072,
-          -0.01
+          -0.343,
+          0.144,
+          0.15
         ],
         "giroY": 90,
         "apoyo": "libro-izq/apoyo"
@@ -20,9 +20,9 @@
         "id": "d2",
         "tipo": "domino",
         "posicion": [
-          -0.21,
-          0.072,
-          0
+          -0.315,
+          0.144,
+          0.16
         ],
         "giroY": 90,
         "apoyo": "libro-izq/apoyo"
@@ -31,9 +31,9 @@
         "id": "taco",
         "tipo": "taco",
         "posicion": [
-          -0.175,
-          0.072,
-          0
+          -0.276,
+          0.144,
+          0.16
         ],
         "giroY": 0,
         "apoyo": "libro/apoyo"
@@ -42,318 +42,362 @@
         "id": "bola",
         "tipo": "bolita",
         "posicion": [
-          -0.175,
-          0.098,
-          0
+          -0.282,
+          0.17,
+          0.16
         ],
         "giroY": 90,
         "apoyo": "taco/apoyo"
       },
       {
-        "id": "rama0",
+        "id": "fila-1",
         "tipo": "domino",
         "posicion": [
-          -0.214,
-          0.072,
-          -0.032
+          -0.319,
+          0.144,
+          0.128
         ],
-        "giroY": 110,
+        "giroY": 141.488118,
         "apoyo": "libro-izq/apoyo"
       },
       {
-        "id": "rama1",
+        "id": "fila-2",
         "tipo": "domino",
         "posicion": [
-          -0.18044444444444444,
-          0.072,
-          -0.05111111111111111
+          -0.296217,
+          0.144,
+          0.09937
         ],
-        "giroY": 130,
+        "giroY": 177.928501,
         "apoyo": "libro/apoyo"
       },
       {
-        "id": "rama2",
+        "id": "fila-3",
         "tipo": "domino",
         "posicion": [
-          -0.1468888888888889,
-          0.072,
-          -0.087
+          -0.294813,
+          0.132,
+          0.060571
         ],
-        "giroY": 110,
-        "apoyo": "rama-izq/apoyo"
+        "giroY": -178.901813,
+        "apoyo": "escalon/apoyo"
       },
       {
-        "id": "rama3",
+        "id": "fila-4",
         "tipo": "domino",
         "posicion": [
-          -0.11333333333333334,
-          0.072,
-          -0.086
+          -0.295721,
+          0.132,
+          0.013203
         ],
-        "giroY": 90,
-        "apoyo": "rama/apoyo"
+        "giroY": -178.901813,
+        "apoyo": "escalon/apoyo"
       },
       {
-        "id": "rama4",
+        "id": "fila-5",
         "tipo": "domino",
         "posicion": [
-          -0.07977777777777778,
-          0.072,
-          -0.086
-        ],
-        "giroY": 90,
-        "apoyo": "rama/apoyo"
-      },
-      {
-        "id": "rama5",
-        "tipo": "domino",
-        "posicion": [
-          -0.04622222222222222,
-          0.072,
-          -0.086
-        ],
-        "giroY": 90,
-        "apoyo": "rama/apoyo"
-      },
-      {
-        "id": "rama6",
-        "tipo": "domino",
-        "posicion": [
-          -0.012666666666666687,
-          0.072,
-          -0.086
-        ],
-        "giroY": 90,
-        "apoyo": "rama/apoyo"
-      },
-      {
-        "id": "rama7",
-        "tipo": "domino",
-        "posicion": [
-          0.0208888888888889,
-          0.072,
-          -0.086
-        ],
-        "giroY": 90,
-        "apoyo": "rama-der/apoyo"
-      },
-      {
-        "id": "rama8",
-        "tipo": "domino",
-        "posicion": [
-          0.054444444444444434,
-          0.072,
-          -0.086
-        ],
-        "giroY": 90,
-        "apoyo": "rama-der/apoyo"
-      },
-      {
-        "id": "rama9",
-        "tipo": "domino",
-        "posicion": [
-          0.088,
-          0.072,
-          -0.086
-        ],
-        "giroY": 90,
-        "apoyo": "rama-der/apoyo"
-      },
-      {
-        "id": "giro1",
-        "tipo": "domino",
-        "posicion": [
-          0.115,
-          0.072,
-          -0.098
-        ],
-        "giroY": 150,
-        "apoyo": "rama-der/apoyo"
-      },
-      {
-        "id": "giro2",
-        "tipo": "domino",
-        "posicion": [
-          0.129,
-          0.072,
-          -0.13
-        ],
-        "giroY": 195,
-        "apoyo": "rama-der/apoyo"
-      },
-      {
-        "id": "giro3",
-        "tipo": "domino",
-        "posicion": [
+          -0.296629,
           0.12,
-          0.072,
-          -0.17
+          -0.034165
         ],
-        "giroY": 240,
-        "apoyo": "vuelta-der/apoyo"
+        "giroY": -178.901813,
+        "apoyo": "ida/apoyo"
       },
       {
-        "id": "regreso0",
+        "id": "fila-6",
         "tipo": "domino",
         "posicion": [
-          0.07,
-          0.072,
-          -0.182
+          -0.297537,
+          0.12,
+          -0.081533
         ],
-        "giroY": 270,
-        "apoyo": "vuelta-der/apoyo"
+        "giroY": -178.901813,
+        "apoyo": "ida/apoyo"
       },
       {
-        "id": "regreso1",
+        "id": "fila-7",
         "tipo": "domino",
         "posicion": [
-          0.04250000000000001,
-          0.072,
-          -0.182
+          -0.298445,
+          0.12,
+          -0.128901
         ],
-        "giroY": 270,
-        "apoyo": "vuelta-der/apoyo"
+        "giroY": 176.643541,
+        "apoyo": "ida/apoyo"
       },
       {
-        "id": "regreso2",
+        "id": "fila-8",
         "tipo": "domino",
         "posicion": [
-          0.015000000000000006,
-          0.072,
-          -0.182
+          -0.295685,
+          0.12,
+          -0.175972
         ],
-        "giroY": 270,
-        "apoyo": "vuelta-der/apoyo"
+        "giroY": 133.709083,
+        "apoyo": "fondo-0/apoyo"
       },
       {
-        "id": "regreso3",
+        "id": "fila-9",
         "tipo": "domino",
         "posicion": [
-          -0.012499999999999997,
-          0.072,
-          -0.182
+          -0.263005,
+          0.12,
+          -0.207211
         ],
-        "giroY": 270,
-        "apoyo": "vuelta-rama/apoyo"
+        "giroY": 93.385951,
+        "apoyo": "fondo-0/apoyo"
       },
       {
-        "id": "regreso4",
+        "id": "fila-10",
         "tipo": "domino",
         "posicion": [
-          -0.039999999999999994,
-          0.072,
-          -0.182
+          -0.215866,
+          0.12,
+          -0.21
         ],
-        "giroY": 270,
-        "apoyo": "vuelta-rama/apoyo"
+        "giroY": 90,
+        "apoyo": "fondo-0/apoyo"
       },
       {
-        "id": "regreso5",
+        "id": "fila-11",
         "tipo": "domino",
         "posicion": [
-          -0.0675,
-          0.072,
-          -0.182
+          -0.16849,
+          0.12,
+          -0.21
         ],
-        "giroY": 270,
-        "apoyo": "vuelta-rama/apoyo"
+        "giroY": 90,
+        "apoyo": "fondo-0/apoyo"
       },
       {
-        "id": "regreso6",
+        "id": "fila-12",
         "tipo": "domino",
         "posicion": [
-          -0.095,
-          0.072,
-          -0.182
+          -0.121113,
+          0.12,
+          -0.21
         ],
-        "giroY": 270,
-        "apoyo": "vuelta-rama/apoyo"
+        "giroY": 90,
+        "apoyo": "fondo-0/apoyo"
       },
       {
-        "id": "regreso7",
+        "id": "fila-13",
         "tipo": "domino",
         "posicion": [
-          -0.1225,
-          0.072,
-          -0.182
+          -0.073736,
+          0.12,
+          -0.21
         ],
-        "giroY": 270,
-        "apoyo": "vuelta-rama/apoyo"
+        "giroY": 90,
+        "apoyo": "fondo-1/apoyo"
       },
       {
-        "id": "regreso8",
+        "id": "fila-14",
         "tipo": "domino",
         "posicion": [
-          -0.15,
-          0.072,
-          -0.182
+          -0.02636,
+          0.12,
+          -0.21
         ],
-        "giroY": 270,
-        "apoyo": "vuelta-izq/apoyo"
+        "giroY": 90,
+        "apoyo": "fondo-1/apoyo"
       },
       {
-        "id": "regreso9",
+        "id": "fila-15",
         "tipo": "domino",
         "posicion": [
-          -0.1775,
-          0.072,
-          -0.182
+          0.021017,
+          0.12,
+          -0.21
         ],
-        "giroY": 270,
-        "apoyo": "vuelta-izq/apoyo"
+        "giroY": 90,
+        "apoyo": "fondo-1/apoyo"
       },
       {
-        "id": "regreso10",
+        "id": "fila-16",
         "tipo": "domino",
         "posicion": [
-          -0.20500000000000002,
-          0.072,
-          -0.182
+          0.068394,
+          0.12,
+          -0.21
         ],
-        "giroY": 270,
-        "apoyo": "vuelta-izq/apoyo"
+        "giroY": 90,
+        "apoyo": "fondo-1/apoyo"
       },
       {
-        "id": "regreso11",
+        "id": "fila-17",
         "tipo": "domino",
         "posicion": [
-          -0.23249999999999998,
-          0.072,
-          -0.182
+          0.11577,
+          0.12,
+          -0.21
         ],
-        "giroY": 270,
-        "apoyo": "vuelta-izq/apoyo"
+        "giroY": 90,
+        "apoyo": "fondo-1/apoyo"
+      },
+      {
+        "id": "fila-18",
+        "tipo": "domino",
+        "posicion": [
+          0.163147,
+          0.12,
+          -0.21
+        ],
+        "giroY": 90,
+        "apoyo": "fondo-2/apoyo"
+      },
+      {
+        "id": "fila-19",
+        "tipo": "domino",
+        "posicion": [
+          0.210523,
+          0.12,
+          -0.21
+        ],
+        "giroY": 90,
+        "apoyo": "fondo-2/apoyo"
+      },
+      {
+        "id": "fila-20",
+        "tipo": "domino",
+        "posicion": [
+          0.2579,
+          0.12,
+          -0.21
+        ],
+        "giroY": 85.939666,
+        "apoyo": "fondo-2/apoyo"
+      },
+      {
+        "id": "fila-21",
+        "tipo": "domino",
+        "posicion": [
+          0.304961,
+          0.12,
+          -0.206659
+        ],
+        "giroY": 45.296415,
+        "apoyo": "fondo-2/apoyo"
+      },
+      {
+        "id": "fila-22",
+        "tipo": "domino",
+        "posicion": [
+          0.337207,
+          0.12,
+          -0.174745
+        ],
+        "giroY": 4.800495,
+        "apoyo": "fondo-2/apoyo"
+      },
+      {
+        "id": "fila-23",
+        "tipo": "domino",
+        "posicion": [
+          0.341156,
+          0.12,
+          -0.127727
+        ],
+        "giroY": 0.804663,
+        "apoyo": "derecha/apoyo"
+      },
+      {
+        "id": "fila-24",
+        "tipo": "domino",
+        "posicion": [
+          0.341821,
+          0.12,
+          -0.080356
+        ],
+        "giroY": 0.804663,
+        "apoyo": "derecha/apoyo"
+      },
+      {
+        "id": "fila-25",
+        "tipo": "domino",
+        "posicion": [
+          0.342486,
+          0.12,
+          -0.032984
+        ],
+        "giroY": 0.804663,
+        "apoyo": "derecha/apoyo"
+      },
+      {
+        "id": "fila-26",
+        "tipo": "domino",
+        "posicion": [
+          0.343152,
+          0.12,
+          0.014388
+        ],
+        "giroY": 0.804663,
+        "apoyo": "derecha/apoyo"
+      },
+      {
+        "id": "fila-27",
+        "tipo": "domino",
+        "posicion": [
+          0.343817,
+          0.12,
+          0.06176
+        ],
+        "giroY": 0.804663,
+        "apoyo": "derecha/apoyo"
+      },
+      {
+        "id": "fila-28",
+        "tipo": "domino",
+        "posicion": [
+          0.344482,
+          0.12,
+          0.109132
+        ],
+        "giroY": 6.585608,
+        "apoyo": "codo/apoyo"
+      },
+      {
+        "id": "fila-29",
+        "tipo": "domino",
+        "posicion": [
+          0.349894,
+          0.12,
+          0.156012
+        ],
+        "giroY": 17.636299,
+        "apoyo": "codo/apoyo"
+      },
+      {
+        "id": "fila-30",
+        "tipo": "domino",
+        "posicion": [
+          0.364208,
+          0.11,
+          0.201034
+        ],
+        "giroY": 1.419845,
+        "apoyo": "extremo/apoyo"
       },
       {
         "id": "retenedor",
         "tipo": "retenedor",
         "posicion": [
-          -0.076,
-          0.054,
-          0
+          -0.181,
+          0.126,
+          0.16
         ],
         "giroY": 90,
         "apoyo": "medio/apoyo",
         "configuracion": {
           "clase": "retenedor",
           "modo": "automatico",
-          "demora": 1
+          "demora": 2
         }
-      },
-      {
-        "id": "giro4",
-        "tipo": "domino",
-        "posicion": [
-          0.097,
-          0.072,
-          -0.182
-        ],
-        "giroY": 270,
-        "apoyo": "vuelta-der/apoyo"
       }
     ],
     "saldo": {
-      "domino": 12,
+      "domino": 10,
       "inicio": 0,
       "meta": 0,
       "vasito": 0,
@@ -374,12 +418,19 @@
       "cajaGrapasGrande": 0,
       "cajaZapatosGrande": 0,
       "cajaCubicaGrande": 0,
+      "estuche": 0,
+      "cajaUtiles": 0,
+      "cajaTe": 0,
+      "paquete": 0,
+      "cuaderno": 0,
+      "portalibros": 0,
       "bolita": 0,
-      "rampa": 1,
+      "rampa": 0,
       "embudo": 0,
       "taza": 0,
-      "canal": 1,
+      "canal": 0,
       "curva90": 0,
+      "pendulo": 0,
       "balancin": 0,
       "taco": 0,
       "palanca": 0,
