@@ -40,6 +40,12 @@ La referencia carga la bola en el paso 95, activa el mando en el 127, dispara en
 
 Validación de esta revisión: 382 pruebas unitarias aprobadas en 18 archivos, comprobación de tipos y compilación de producción. La referencia pasa las 24 perturbaciones válidas, diez repeticiones, reproducción lenta y reconstrucción exacta en el Taller. Chromium y Firefox aprueban los 14 casos dirigidos: encuadre en 1366 × 768 y 390 × 844 en ambos temas, dos atajos fallidos y las repeticiones de referencia/alternativa/fallo. Se generaron 16 capturas de perspectiva y vista superior. Los resultados y huellas de esta revisión están en [disparo-revision-3.json](../qa/disparo-revision-3.json); el registro general anterior conserva los datos históricos de la revisión 2. Estas regresiones cubren los atajos descritos, no una enumeración de todas las construcciones posibles.
 
+## Esperá al puente · revisión 4
+
+La palanca queda a 73,7 cm del inicio. La bandeja trae 42 dominós, una bolita, un taco y un retenedor. En la solución de referencia, el jugador coloca dos dominós para poner en marcha la bolita sobre el taco y otros 30 para llevar la caída hasta la palanca por el fondo de la mesa. El retenedor espera 2 s. Una fila más densa por el interior de los giros gana con 1 s. Con 0,5 s la bolita golpea el puente levantado.
+
+La bandera está a 8,4 cm sobre el tablero. Entre el pedestal y la isla hay 5,8 cm sin apoyo. Dos pilas de cajas dejan una abertura de 3,5 cm para la hoja del puente. `qa/espera.test.ts` comprueba los rodeos laterales de fichas y bolita, la retirada del retenedor, el circuito desconectado y el ahorro de fichas. Además de las dos fichas de arranque, el recorrido que recorta 12 mm por dentro de las curvas necesita 26 fichas para ganar. Con 24 la fila se corta y con 25 acciona la palanca tarde. La copia al Taller conserva las 64 piezas instaladas, el empujón y el cableado.
+
 ## Pruebas reproducibles
 
 `qa/normalizacion.test.ts` comprueba, para cada uno de los 17 mapas:

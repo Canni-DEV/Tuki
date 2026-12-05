@@ -38,7 +38,8 @@ export function crearPlan(rutas) {
     gruposU.push({ archivos: normalizacion, filtro: `^(${referencias.map(escape).join('|')}) ` })
     if (['salto', 'recepcion', 'disparo', 'espera', 'saltos', 'contrapeso'].includes(id)) {
       u.add('qa/campana-dispositivos.test.ts') // Includes cross-level invariants/failure repairs.
-      gruposB.push({ archivos: browser(['dispositivos']), filtro: `^${id}:` })
+      // Playwright prefixes the case title with its project and file.
+      gruposB.push({ archivos: browser(['dispositivos']), filtro: `(?:^|\\s)${id}:` })
     } else if (id === 'curva-laberinto') {
       u.add('qa/laberinto.test.ts'); b.add('qa/e2e/laberinto.spec.ts')
     } else {
@@ -49,6 +50,7 @@ export function crearPlan(rutas) {
       else b.add('qa/e2e/juego.spec.ts')
     }
     if (id === 'disparo') { u.add('qa/disparo.test.ts'); b.add('qa/e2e/disparo.spec.ts') }
+    if (id === 'espera') { u.add('qa/espera.test.ts'); b.add('qa/e2e/espera.spec.ts') }
     if (id === 'subibaja') { u.add('qa/causalidad-balancin.test.ts'); b.add('qa/e2e/causalidad.spec.ts') }
   }
   for (const f of p.archivos) {

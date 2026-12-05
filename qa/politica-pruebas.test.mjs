@@ -57,7 +57,16 @@ test('nivel conserva normalización completa del nivel y casos sin títulos filt
   const dispositivo = crearPlan(['src/data/disparo.json'])
   assert.ok(dispositivo.unitarias.some(g => !g.filtro && g.archivos.includes('qa/campana-dispositivos.test.ts')))
   assert.ok(dispositivo.unitarias.some(g => g.archivos.includes('qa/disparo.test.ts')))
-  assert.ok(dispositivo.navegador.some(g => g.filtro === '^disparo:'))
+  const espera = crearPlan(['src/data/espera.json'])
+  assert.ok(espera.unitarias.some(g => g.archivos.includes('qa/espera.test.ts')))
+  assert.ok(espera.navegador.some(g => g.archivos.includes('qa/e2e/espera.spec.ts')))
+  for (const [id, plan] of [['disparo', dispositivo], ['espera', espera]]) {
+    const dispositivos = plan.navegador.find(g => g.archivos.includes('qa/e2e/dispositivos.spec.ts'))
+    assert.ok(dispositivos.filtro)
+    const patron = new RegExp(dispositivos.filtro)
+    assert.match(`chromium dispositivos.spec.ts ${id}: ocho repeticiones`, patron)
+    assert.doesNotMatch('chromium dispositivos.spec.ts contrapeso: ocho repeticiones', patron)
+  }
 })
 test('los recursos precalculados conservan sus pruebas de paridad y de navegación', () => {
   for (const f of ['src/precarga.ts','art/bake_miniaturas.mjs','art/miniaturas.ts','public/miniaturas/actual/domino.webp']) {
