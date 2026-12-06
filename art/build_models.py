@@ -332,6 +332,52 @@ def make_funnel():
     lathe("Aro del cuello",[(.0118,bottom),(.01245,bottom),(.01245,bottom+.001),(.0118,bottom+.001),(.0118,bottom)],sage_dark,48,hollow=True)
 
 
+def make_lift_platform(specs):
+    floor, side, _, back = specs
+    coords = floor["points"]
+    points = [coords[i:i+3] for i in range(0,len(coords),3)]
+    rear = min(z for x,y,z in points)
+    front = max(z for x,y,z in points)
+    bottom = min(y for x,y,z in points)
+    high = max(y for x,y,z in points if z == rear)
+    low = max(y for x,y,z in points if z == front)
+    outer = abs(side["at"][0]) + side["size"][0]/2
+    inner = outer - side["size"][0]
+    rim = side["at"][1] + side["size"][1]/2
+    inside_back = back["at"][2] + back["size"][2]/2
+    # Stop the deck short of the hinged gate, including when it swings down.
+    mouth = front - catalog["liftStop"][0]["size"][2] - .0004
+    def slope(z):
+        return high + (low-high)*(z-rear)/(front-rear)
+
+    # Cross sections in (height, depth). The rails share the deck's boundary
+    # vertices. Only the exposed part of each inner rail needs a face.
+    rail = [(bottom,rear), (bottom,mouth), (bottom,front), (rim,front), (rim,inside_back), (rim,rear)]
+    deck = [rail[0], rail[1], (slope(mouth),mouth), (slope(inside_back),inside_back), rail[4], rail[5]]
+    inside = [rail[1], rail[2], rail[3], rail[4], deck[3], deck[2]]
+    vertices, faces, materials = {}, [], []
+    def face(points, material):
+        faces.append([vertices.setdefault(p, len(vertices)) for p in points])
+        materials.append(material)
+
+    def span(left, right, section, finishes):
+        for i, finish in enumerate(finishes):
+            a, b = section[i], section[(i+1) % len(section)]
+            face([(left,*a), (right,*a), (right,*b), (left,*b)], finish)
+
+    for sign in (-1,1):
+        side_x, inside_x = sign*outer, sign*inner
+        span(side_x, inside_x, rail, [sage_dark, sage_dark, wood, wood, wood, wood])
+        face([(side_x,*p) for p in rail], wood)
+        face([(inside_x,*p) for p in inside], wood)
+    span(-inner, inner, deck, [sage_dark, sage_dark, sage_dark, wood, wood, wood])
+    body = mesh("Caja del elevador", list(vertices), faces, wood)
+    body.data.materials.append(sage_dark)
+    for poly, finish in zip(body.data.polygons, materials):
+        poly.material_index = int(finish == sage_dark)
+    bevel(body,.00030)
+
+
 def make_casebox(spec):
     x, y, z = spec["at"]
     width, height, depth = spec["size"]
@@ -525,6 +571,11 @@ def build(asset):
     if asset=="cup": return make_cup()
     if asset=="tumbler": return make_tumbler()
     if asset=="book": return make_book()
+    if asset=="liftPlatform": return make_lift_platform(specs)
+    if asset=="liftStop":
+        width,height,depth = specs[0]["size"]
+        # Running clearance between the gate and the insides of both rails.
+        return box("Compuerta del elevador",specs[0]["at"],(width-.0008,height,depth),sage_dark,.00030)
     if asset=="casebox": return make_casebox(specs[0])
     if asset=="funnel": return make_funnel()
     if asset=="bend": return make_bend()

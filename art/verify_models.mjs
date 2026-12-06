@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Box3, Euler, Ray, Vector3 } from 'three'
-import { escenario, modelIds, shapes } from '../src/shapes.ts'
+import { assemblies, escenario, modelIds, shapes } from '../src/shapes.ts'
 
 function readAsset(id) {
   const bytes = readFileSync(new URL('../public/models/' + id + '.glb', import.meta.url))
@@ -35,7 +35,7 @@ function readAsset(id) {
     const positions = gltf.accessors[prim.attributes.POSITION]
     bounds.expandByPoint(new Vector3(...positions.min))
     bounds.expandByPoint(new Vector3(...positions.max))
-    if (id === 'funnel' || id === 'ramp' || escenario[id]?.tapa) {
+    if (id === 'funnel' || id === 'ramp' || id === 'liftPlatform' || escenario[id]?.tapa) {
       const count = gltf.accessors[prim.indices].count
       for (let n=0; n<count; n+=3) {
         const points = [0,1,2].map(k => accessor(prim.attributes.POSITION, accessor(prim.indices,n+k)))
@@ -64,13 +64,17 @@ function colliderBounds(id) {
   return bounds
 }
 
-function heights(asset,x,z,material) {
-  const ray = new Ray(new Vector3(x,.2,z),new Vector3(0,-1,0))
+function intersections(asset,ray,material) {
   return asset.triangles.flatMap(triangle => {
     if (material && triangle.material !== material) return []
     const hit = ray.intersectTriangle(...triangle.points,false,new Vector3())
-    return hit ? [hit.y] : []
+    return hit ? [hit] : []
   })
+}
+
+function heights(asset,x,z,material) {
+  const ray = new Ray(new Vector3(x,.2,z),new Vector3(0,-1,0))
+  return intersections(asset,ray,material).map(hit => hit.y)
 }
 
 const assets = new Map()
@@ -122,4 +126,28 @@ for (const [x,z,paper] of [[.023,.005,true],[-.013,-.012,true],[.025,.005,false]
   assert.equal(heights(casebox,x,z).filter(onLid).length,1,'The lid must have one visible surface')
   assert.equal(heights(casebox,x,z,'Marfil de los puntos').some(onLid),paper,'The paper must be flush with the lid')
 }
-console.log(`${assets.size} GLBs verified: local textures, metre scale, pivots, ramp slope, casebox lid and 16 mm funnel clearance.`)
+const tray = assets.get('liftPlatform')
+// Below the sloped deck a ray must enter and leave exactly once, even where
+// the old wooden walls used to coincide with the sides and back of the deck.
+for (const [origin,direction] of [
+  [[-.1,.0031,-.013],[1,0,0]], [[-.0073,.0042,-.1],[0,0,1]],
+  [[.0172,.1,.0083],[0,-1,0]], [[.0063,.1,-.0212],[0,-1,0]],
+]) {
+  const ray = new Ray(new Vector3(...origin),new Vector3(...direction))
+  assert.equal(intersections(tray,ray).length,2,'Overlapping lift platform surfaces at '+origin)
+}
+for (const z of [-.017,.003,.017]) {
+  const deck = Math.max(...heights(tray,.0041,z,'Canto del esmalte'))
+  assert(Math.abs(deck - (.011-(z+.022)*.009/.044)) < .00006,'Lift platform lost its sloped enamel floor')
+}
+const gate = assets.get('liftStop').bounds
+const platformAt = assemblies.lift12.find(p => p.key === 'platform').at
+const gateAt = assemblies.lift12.find(p => p.key === 'stop').at
+// The gate rotates about X. Its left/right extents are constant and its
+// rear edge is closest to the deck when closed, since it lies above the hinge.
+assert(gate.min.y >= -1e-7)
+const rearEdge = gateAt[2]-platformAt[2]+gate.min.z
+for (const x of [gate.min.x-.0001, .0034, gate.max.x+.0001]) {
+  assert.equal(heights(tray,x,rearEdge-.0001).length,0,'Insufficient clearance for the lift gate at '+x)
+}
+console.log(`${assets.size} GLBs verified: local textures, metre scale, pivots, ramp slope, casebox lid, lift platform and 16 mm funnel clearance.`)
