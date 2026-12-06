@@ -4,23 +4,31 @@ const box = (at: Triple, size: Triple): Shape => ({ kind: 'box', at, size })
 const cylinder = (at: Triple, diameter: number, height: number): Shape => ({ kind: 'cylinder', at, size: [diameter,height,diameter] })
 const hull = (p: Triple[]): Shape => ({ kind: 'hull', at:[0,0,0], size:[0,0,0], points:p.flat() })
 
+export const diametroBaseLanzador = .066
+// The wider front puts the lip far enough from the seat for a 30° shot.
+export const cuencoLanzador = { centroZ:.005, radioAsiento:.0015, alturaBorde:.017, radioFrontal:.021, radioTrasero:.018 }
+
 /** Authoring and collision volumes use the same metric descriptions. */
 export function agregarDispositivos(catalog: Record<string, Shape[]>, assemblies: Record<string, Part[]>) {
-  catalog.launcherBase = [box([0,.003,0],[.066,.006,.070]), cylinder([0,.008,0],.024,.004)]
-  // An open front exposes the inclined outlet. The rear funnel captures incoming drops.
+  catalog.launcherBase = [cylinder([0,.003,0],diametroBaseLanzador,.006), cylinder([0,.008,0],.024,.004)]
+  // All 24 sectors form a shallow dish. Only its rear half continues up to the funnel mouth.
   for (let i=0;i<24;i++) {
-    const a=i*Math.PI/12, b=(i+1)*Math.PI/12
-    if (Math.sin((a+b)/2) > .1) continue
-    const p: Triple[]=[]
-    for (const t of [a,b]) for (const [r,y] of [[.011,.010],[.014,.010],[.029,.047],[.032,.047]])
-      p.push([r*Math.cos(t),y,r*Math.sin(t)])
-    catalog.launcherBase.push(hull(p))
+    const asiento: Triple[] = [], pared: Triple[] = []
+    for (const t of [i*Math.PI/12,(i+1)*Math.PI/12]) {
+      const punto = (r: number, y: number, z=0): Triple => [r*Math.cos(t),y,r*Math.sin(t)+z]
+      const haciaFrente = (Math.sin(t)+1)/2
+      const {radioTrasero,radioFrontal,alturaBorde,centroZ,radioAsiento} = cuencoLanzador
+      const radio = radioTrasero+(radioFrontal-radioTrasero)*haciaFrente
+      const cantoInterior = punto(radio,alturaBorde), cantoExterior = punto(radio+.0027,alturaBorde)
+      asiento.push(punto(radioAsiento,.010,centroZ),punto(.014,.010),cantoInterior,cantoExterior)
+      pared.push(cantoInterior,cantoExterior,punto(.029,.047),punto(.032,.047))
+    }
+    catalog.launcherBase.push(hull(asiento))
+    if (i>=12) catalog.launcherBase.push(hull(pared))
   }
-  catalog.launcherStop = [box([0,.006,.014],[.022,.012,.002])]
   catalog.launcherPin = [cylinder([0,0,0],.009,.003)]
   for (const angle of [30,45,60]) assemblies['launcher'+angle] = [
     { key:'base',asset:'launcherBase',at:[0,0,0] },
-    { key:'stop',asset:'launcherStop',at:[0,.006,0],slide:'x',limits:[0,.035],mass:.002 },
     { key:'pin',asset:'launcherPin',at:[0,.009,-.012],pitch:Math.PI/2-angle*Math.PI/180 },
   ]
   const floor: Triple[]=[]

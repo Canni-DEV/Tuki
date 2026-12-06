@@ -2,6 +2,7 @@ import { beforeAll, expect, it } from 'vitest'
 import { initPhysics, Simulation, type SimEvent } from '../src/simulation'
 import { armadoDeMesa, mesaNueva, nivelTaller, leerMesa } from '../src/taller'
 import { predeterminadas, velocidades, type ConfiguracionLanzador } from '../src/dispositivos'
+import { cuencoLanzador } from '../src/formas-dispositivos'
 import { Editor } from '../src/editor'
 import type { PiezaColocada, Vec3 } from '../src/types'
 import { trayectoriaLanzador } from '../src/trayectoria'
@@ -15,6 +16,18 @@ function banco(piezas:PiezaColocada[]) {
   return new Simulation(nivel,armadoDeMesa(nivel,doc))
 }
 function correr(s:Simulation,limite=1800) {const e:SimEvent[]=[];while(!s.result&&s.tick<limite)e.push(...s.step());return e}
+
+it.each([0,22.5,45,90,135])('arrima el lanzador a un libro y una caja con giro de %s°', giroY => {
+  // Both obstacles end at x = 0. The launcher has 1 mm of clearance at x = 34 mm.
+  for (const obstaculo of [pieza('libro','libro',[-.070,0,0]), pieza('caja','cajaTe',[-.060,0,0])]) {
+    const editor = new Editor(nivelTaller('Colocación del lanzador'))
+    expect(editor.agregar([obstaculo])).toBe(true)
+    const lanzador = {...pieza('lanzador','lanzador',[.034,0,0]),giroY}
+    expect(editor.agregar([lanzador])).toBe(true)
+    const colocada = editor.armado.piezas.at(-1)!
+    expect(editor.movimiento({...colocada,posicion:[.032,0,0]}).error).toBe('Separá las piezas')
+  }
+})
 
 it.each([30,45,60].flatMap(inclinacion=>['baja','media','alta'].map(potencia=>({inclinacion,potencia}))))(
   'captura y dispara una sola bola con ángulo $inclinacion y potencia $potencia',({inclinacion,potencia})=>{
@@ -36,6 +49,38 @@ it.each([30,45,60].flatMap(inclinacion=>['baja','media','alta'].map(potencia=>({
       expect(sim.result).not.toBeNull()
     } finally {sim.dispose()}
   })
+
+const entradasAlCuenco: {entrada: string; posicion: Vec3; velocidad: Vec3}[] = [
+  {entrada:'caída a la izquierda', posicion:[-.008,.045,.008], velocidad:[0,0,0]},
+  {entrada:'caída a la derecha', posicion:[.008,.045,.008], velocidad:[0,0,0]},
+  {entrada:'llegada frontal rápida', posicion:[.008,.040,.0224], velocidad:[0,-1.4,-1.6]},
+  {entrada:'llegada lateral rápida', posicion:[-.0224,.040,.008], velocidad:[1.6,-1.4,0]},
+  {entrada:'salto oblicuo entre lanzadores', posicion:[.004,.023,.016], velocidad:[-1,-1.076,-.526]},
+]
+it.each(entradasAlCuenco)('el borde recoge la $entrada y deja salir el tiro más bajo', ({posicion,velocidad}) => {
+  const config = {...predeterminadas.lanzador, modo:'cable', inclinacion:30, potencia:'baja'} as const
+  const sim = banco([{...pieza('l','lanzador',[0,0,0]), configuracion:config}, pieza('bola','bolita',posicion)])
+  try {
+    const estado = sim.dispositivos.estados.get('l')!, bola = sim.actors.get('bola')!.body
+    bola.setLinvel({x:velocidad[0],y:velocidad[1],z:velocidad[2]},true)
+    while (!sim.result && sim.tick < 120 && estado.fase !== 'cargado') sim.step()
+    expect(estado.fase).toBe('cargado')
+    const asiento = bola.translation()
+    expect(Math.hypot(asiento.x, asiento.z)).toBeLessThan(Math.hypot(posicion[0],posicion[2]))
+    expect(Math.hypot(asiento.x, asiento.z-cuencoLanzador.centroZ)).toBeLessThanOrEqual(cuencoLanzador.radioAsiento)
+    sim.dispositivos.senal('l/base',[])
+    while (!sim.result && estado.fase === 'demora') sim.step()
+    expect(estado.fase).toBe('expulsion')
+    // The horizontal velocity stays constant during free flight across the rim.
+    const avance = velocidades.baja * Math.cos(Math.PI/6)
+    for (let i=0; i<5; i++) {
+      sim.step()
+      expect(bola.linvel().z).toBeCloseTo(avance,4)
+    }
+    expect(bola.translation().z).toBeGreaterThan(.03)
+    expect(bola.translation().y).toBeGreaterThan(asiento.y)
+  } finally { sim.dispose() }
+})
 
 it('una bola ajena a la cadena puede llegar sin iniciar un disparo',()=>{
   const sim=banco([pieza('l','lanzador',[0,0,0]),pieza('bola','bolita',[0,.085,0])])

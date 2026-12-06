@@ -12,7 +12,7 @@ Las unidades físicas son metros, kilogramos y segundos. La bola tiene radio de 
 
 | Dispositivo | Configuración | Ciclo |
 |---|---|---|
-| Lanzador | 30/45/60°; baja/media/alta = 1,2/1,6/2 m/s; 0,5/1/2 s; automático/cable | Captura una bola existente, la estabiliza en el alojamiento que alcanzó, abre el pestillo y aplica la velocidad de salida. Un disparo. |
+| Lanzador | 30/45/60°; baja/media/alta = 1,2/1,6/2 m/s; 0,5/1/2 s; automático/cable | El borde inferior del cono retiene la bola en el asiento. Una vez estable, el lanzador puede dispararla en diagonal por encima del borde delantero. Un disparo. |
 | Retenedor | 0,5/1/2 s; automático/cable | Retiene mediante el piso y el pestillo. En automático espera la demora; por cable abre al recibir la señal. Libera por gravedad una vez. |
 | Placa | 0/15/30° desde la vertical; baja/media/alta | Un contacto causal libera el resorte físico. Su recorrido de 12 mm transfiere energía a través de los contactos, sin capturar la carga. |
 | Elevador | Automático/cable; lastre de 6/12/24 g | Libera plataforma y contrapeso; recorre hasta 12 cm. Un tope superior abre la compuerta. Las masas y los obstáculos deciden el recorrido. |

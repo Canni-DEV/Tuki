@@ -10,6 +10,7 @@ import { borne, obstaculoCable, radioCable, SuperficiesCable, type Tendido } fro
 import { initPhysics } from './simulation'
 import { contactosDePieza, admiteVoladizo } from './contactos'
 import { shapes, assemblies, partRotation, bases, escenario } from './shapes'
+import { diametroBaseLanzador } from './formas-dispositivos'
 import { validarPieza } from './editor'
 import { crearSello } from './sellos'
 import { SuspiroVictoria, duracionVictoria } from './victoria'
@@ -50,7 +51,7 @@ function flat(color: number, opacity = 1) {
 const huellas: Partial<Record<TipoColocable, [number, number]>> = {
   taco: [.024, .026], boton: [.031, .031], palanca: [.022, .023], compuerta: [.085, .060], puerta: [.06, .023],
   inicio: [.025, .008], meta: [.025, .008],
-  lanzador: [.066, .070], retenedor: [.046, .066], placa: [.054, .054], elevador: [.090, .070],
+  lanzador: [diametroBaseLanzador, diametroBaseLanzador], retenedor: [.046, .066], placa: [.054, .054], elevador: [.090, .070],
   canal: [.026, .09], curva90: [.075, .075],
   pendulo: [.052, .028], balancin: [.038, .024], puente: [.04, .025],
   domino: [.025, .008], bolita: [.016, .016], rampa: [.032, .095], embudo: [.054, .054],
@@ -58,6 +59,10 @@ const huellas: Partial<Record<TipoColocable, [number, number]>> = {
 
 function footprint(tipo: TipoColocable) {
   return escenario[pieceAsset(tipo)]?.tamanoEnPlanta ?? huellas[tipo]!
+}
+
+function radioHuella(tipo: TipoColocable) {
+  return tipo === 'lanzador' ? diametroBaseLanzador / 2 : Math.hypot(...footprint(tipo)) / 2
 }
 
 function localXZ(point: THREE.Vector3, surface: Surface) {
@@ -546,14 +551,14 @@ export class Mesa {
     const hit = this.ray.intersectObjects(solids, false)[0]
     const selected = hit?.object.userData.piece
     const candidates: { apoyo: string, posicion: Vec3, directo: boolean, distance: number }[] = []
-    const [ancho, fondo] = footprint(tipo)
+    const radio = radioHuella(tipo)
     for (const s of this.surfaces) {
       if (excluded.has(s.objeto) || !s.admite.includes(tipo)) continue
       this.plane.constant = -s.y
       const point = pointer.intersectPlane(this.plane, new THREE.Vector3())
       if (!point) continue
       const [x, z] = localXZ(point, s), seat = s.zona === 'asiento', direct = selected === s.objeto
-      const margen = seat ? 0 : Math.hypot(ancho, fondo) / 2
+      const margen = seat ? 0 : radio
       if (!(seat && direct) && (Math.abs(x) > s.w / 2 + margen || Math.abs(z) > s.d / 2 + margen)) continue
       if (s.objeto === 'mesa' && Math.abs(x) <= s.w / 2 && Math.abs(z) <= s.d / 2)
         this.motivoPuntero = 'Girá la cámara para ver la pieza'
@@ -844,8 +849,7 @@ export class Mesa {
     this.selectedRadius = 0
     if (!item) return
     const type = piece?.tipo ?? 'domino'
-    const [width, depth] = footprint(type)
-    const radius = Math.max(.019, Math.hypot(width, depth) / 2 + .005)
+    const radius = Math.max(.019, radioHuella(type) + .005)
     const key = type + ':' + Boolean(fixed)
     if (this.selectionKey !== key) {
       disposeGeometry(this.selection); this.selection.clear()

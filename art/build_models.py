@@ -332,6 +332,45 @@ def make_funnel():
     lathe("Aro del cuello",[(.0118,bottom),(.01245,bottom),(.01245,bottom+.001),(.0118,bottom+.001),(.0118,bottom)],sage_dark,48,hollow=True)
 
 
+def make_launcher_base(specs):
+    base, foot, *sectors = specs
+    solid_from_shape("Base esmaltada",base,sage_dark,.00030)
+    # Weld the wooden sectors before beveling so the low lip has no slots
+    # and the tall rear wall meets it without a seam across the inside.
+    vertices, faces = {}, {}
+    def face(points):
+        indices = [vertices.setdefault(tuple(round(v,9) for v in p),len(vertices)) for p in points]
+        key = tuple(sorted(indices))
+        if key in faces: del faces[key]  # shared by two sectors
+        else: faces[key] = indices
+
+    floor, bottom = [], []
+    radius, half_height = foot["size"][0]/2, foot["size"][1]/2
+    foot_top = foot["at"][1]+half_height
+    for sector in sectors:
+        coords = sector["points"]
+        a,b,c,d, e,f,g,h = [coords[k:k+3] for k in range(0,len(coords),3)]
+        # Each end of a sector has inner/outer vertices at its lower and upper height.
+        for surface in [(a,b,d,c),(e,f,h,g),(a,c,g,e),(b,d,h,f),(c,d,h,g)]:
+            face(surface)
+        if abs(a[1]-foot_top) > 1e-8:
+            face((a,b,f,e))
+            continue
+        # The round foot supports the dish. Expose only the overhanging underside.
+        def edge(p,y):
+            scale = radius/math.hypot(p[0],p[2])
+            return (p[0]*scale,y,p[2]*scale)
+        u,v = edge(b,foot_top),edge(f,foot_top)
+        l,r = edge(b,foot_top-2*half_height),edge(f,foot_top-2*half_height)
+        face((b,f,v,u))
+        face((u,v,r,l))
+        floor.append(a)
+        bottom.append(l)
+    face(floor)
+    face(bottom)
+    bevel(mesh("Cono de arce",list(vertices),list(faces.values()),wood),.00018,2)
+
+
 def make_lift_platform(specs):
     floor, side, _, back = specs
     coords = floor["points"]
@@ -578,6 +617,7 @@ def build(asset):
         return box("Compuerta del elevador",specs[0]["at"],(width-.0008,height,depth),sage_dark,.00030)
     if asset=="casebox": return make_casebox(specs[0])
     if asset=="funnel": return make_funnel()
+    if asset=="launcherBase": return make_launcher_base(specs)
     if asset=="bend": return make_bend()
     if asset=="bob":
         solid_from_shape("Varilla de latón",specs[0],gold,.0002)

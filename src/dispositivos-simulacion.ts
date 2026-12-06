@@ -2,8 +2,9 @@ import R from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import { configuracion, direccionLanzador, velocidades, rigidezPlaca, type ConfiguracionDispositivo } from './dispositivos'
 import { Polea } from './polea'
+import { cuencoLanzador } from './formas-dispositivos'
 import { perfil, type PiezaColocada } from './types'
-import type { Actor, SimEvent } from './simulation'
+import type { Actor, Rodadura, SimEvent } from './simulation'
 
 export type FaseDispositivo = 'vacio' | 'cargando' | 'cargado' | 'demora' | 'expulsion' | 'descargado' | 'moviendo' | 'bloqueado'
 export interface EstadoDispositivo { fase: FaseDispositivo; bola?: string; vence?: number; desde?: number; origen?: Vector3 }
@@ -11,6 +12,7 @@ interface Dispositivo { pieza: PiezaColocada; config: ConfiguracionDispositivo; 
 interface Contexto {
   world: R.World; actors: Map<string, Actor>; activas: Set<string>; tick: number
   articulaciones: Map<string,R.UnitImpulseJoint>
+  rodaduras: Map<string,Rodadura>
 }
 export class DispositivosSimulacion {
   readonly estados = new Map<string,EstadoDispositivo>()
@@ -38,7 +40,7 @@ export class DispositivosSimulacion {
         d.polea=new Polea(a,b,ctx.world,[stop])
         a.setBodyType(R.RigidBodyType.Fixed,false);b.setBodyType(R.RigidBodyType.Fixed,false)
       }
-      if(config.clase==='retenedor' || config.clase==='lanzador') ctx.actors.get(pieza.id+'/stop')!.body.setBodyType(R.RigidBodyType.Fixed,false)
+      if(config.clase==='retenedor') ctx.actors.get(pieza.id+'/stop')!.body.setBodyType(R.RigidBodyType.Fixed,false)
     }
   }
   private evento(tipo: SimEvent['tipo'],d:Dispositivo,b='',fuerza=0):SimEvent {
@@ -50,7 +52,7 @@ export class DispositivosSimulacion {
   }
   private cargar(d:Dispositivo,id:string) {
     d.estado.bola=id;d.estado.fase='cargado'
-    // A retaining catch holds the existing body in the position it actually reached.
+    // Keep the seated ball at the position it reached until the shot.
     if(d.config.clase==='lanzador') {
       const body=this.ctx.actors.get(id)!.body
       body.setLinvel({x:0,y:0,z:0},false);body.setAngvel({x:0,y:0,z:0},false)
@@ -71,11 +73,20 @@ export class DispositivosSimulacion {
           if(actor.asset!=='ball'||!actor.body.isEnabled())continue
           const q=this.local(d,actor.body),vel=actor.body.linvel()
           if(Math.abs(q.x)<.03 && Math.abs(q.z)<.033 && q.y>.008 && q.y<.060) dentroAlguna=true
-          const dentro=c.clase==='lanzador' ? Math.abs(q.x)<.009 && Math.abs(q.z)<.010 && q.y>.0175 && q.y<.0195 :
+          // The receiving cup absorbs rolling motion and upward rebound on contact.
+          // Leave airborne balls and the outgoing shot to the ordinary solver.
+          if(c.clase==='lanzador' && this.ctx.rodaduras.get(actor.id)?.apoyo===p.id+'/base' &&
+            q.y<cuencoLanzador.alturaBorde+.010 && Math.hypot(q.x,q.z)<cuencoLanzador.radioFrontal+.002) {
+            const w=actor.body.angvel(), retencion=1/(1+1.5*Math.hypot(vel.x,vel.z)*perfil.paso/.008)
+            actor.body.setLinvel({x:vel.x*retencion,y:vel.y>0 ? vel.y*retencion : vel.y,z:vel.z*retencion},true)
+            actor.body.setAngvel({x:w.x*retencion,y:w.y*retencion,z:w.z*retencion},true)
+          }
+          const dentro=c.clase==='lanzador' ? Math.hypot(q.x,q.z-cuencoLanzador.centroZ)<cuencoLanzador.radioAsiento && q.y>.0165 && q.y<.020 :
             Math.abs(q.x)<.010 && q.z>-.021 && q.z<-.004 && q.y>.013 && q.y<.030
           if(!dentro)continue
           if(s.fase!=='cargando') {s.fase='cargando';s.desde=this.ctx.tick}
-          if(Math.abs(vel.y)<.035 && Math.hypot(vel.x,vel.z)<.1 && this.ctx.tick-s.desde!>=5) {
+          const pasosDeAsiento=c.clase==='lanzador' ? 12 : 5
+          if(Math.abs(vel.y)<.035 && Math.hypot(vel.x,vel.z)<.1 && this.ctx.tick-s.desde!>=pasosDeAsiento) {
             this.cargar(d,actor.id);eventos.push(this.evento('captura',d,actor.id));break
           }
         }
@@ -125,11 +136,6 @@ export class DispositivosSimulacion {
   avanzar(eventos:SimEvent[]) {
     for(const d of this.dispositivos) {
       const {config:c,estado:s,pieza:p}=d
-      if(c.clase==='lanzador' && s.fase==='demora' && this.ctx.tick===s.vence!-10) {
-        this.ctx.actors.get(p.id+'/stop')!.body.setBodyType(R.RigidBodyType.Dynamic,true)
-        const catchJoint=this.ctx.articulaciones.get(p.id+'/stop')!
-        catchJoint.configureMotorModel(R.MotorModel.ForceBased);catchJoint.configureMotorPosition(.035,12,.18)
-      }
       if(s.fase==='demora' && this.ctx.tick>=s.vence!) {
         const bola=this.ctx.actors.get(s.bola!)!.body
         s.origen=new Vector3().copy(bola.translation());s.desde=this.ctx.tick;s.fase='expulsion'
