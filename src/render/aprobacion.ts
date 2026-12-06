@@ -1,19 +1,27 @@
 import type { Calidad } from './contrato'
-import type { InformeSondeo } from './sondeo'
+import { cumpleUmbralAnterior, fpsMinimos, fpsRecomendados, type resumir } from './metricas'
 
 export const claveComprobacion = 'tuki.render.comprobacion'
 export const perfiles: readonly Calidad[] = ['alta', 'equilibrada']
+export type InformeSondeo =
+  | {accepted:boolean; fps:number[]; width:number; height:number; theme:'claro'|'oscuro'}
+  | {accepted:false; error:string}
+interface InformeAnterior {
+  accepted:boolean
+  results:(ReturnType<typeof resumir> & {theme:string; accepted:boolean})[]
+}
+type Informes = Partial<Record<Calidad, InformeSondeo | InformeAnterior>>
 export interface Comprobacion {
-  version: 1
+  version: 1 | 2
   checkedAt: number
-  profiles: Partial<Record<Calidad, InformeSondeo>>
+  profiles: Informes
 }
 type Almacen = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 const legacyKey = (quality: Calidad) => `tuki.render.aprobacion.${quality}`
 
-function informeValido(value: unknown): value is InformeSondeo {
+function informeAnteriorValido(value: unknown): value is InformeAnterior {
   if (!value || typeof value !== 'object') return false
-  const r = value as InformeSondeo
+  const r = value as InformeAnterior
   if (typeof r.accepted !== 'boolean' || !Array.isArray(r.results) || r.results.length !== 2) return false
   return r.accepted === r.results.every(s => s?.accepted === true) && r.results.every((s, i) => {
     if (s?.theme !== (i ? 'oscuro' : 'claro') || typeof s.accepted !== 'boolean' ||
@@ -22,18 +30,37 @@ function informeValido(value: unknown): value is InformeSondeo {
       s.p50! > s.p95! || s.p95! > s.p99! || s.p99! > s.max! ||
       !Number.isInteger(s.over25) || s.over25 < 0 || s.over25 > s.samples ||
       !Number.isInteger(s.over50) || s.over50 < 0 || s.over50 > s.over25) return false
-    return s.accepted === (s.samples >= 150 && s.p95! <= 20 && s.p99! <= 33.3)
+    return s.accepted === cumpleUmbralAnterior(s)
   })
 }
 function fechaValida(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
 }
+function informeValido(value: unknown): value is InformeSondeo {
+  if (!value || typeof value !== 'object') return false
+  const r = value as InformeSondeo
+  if ('error' in r) return r.accepted === false && typeof r.error === 'string' && r.error.length > 0 && !('fps' in r)
+  if (!Array.isArray(r.fps) || !r.fps.every(n => Number.isFinite(n) && n > 0) ||
+      ![r.width,r.height].every(n => Number.isInteger(n) && n > 0) || !['claro','oscuro'].includes(r.theme)) return false
+  const [first, second] = r.fps
+  if (first >= fpsMinimos) return r.fps.length === 1 && r.accepted === true
+  return r.fps.length === 2 && r.accepted === (second >= fpsMinimos)
+}
+
+export function perfilRecomendado(profiles: Informes): Calidad | undefined {
+  const alta = profiles.alta
+  if (alta?.accepted && ('results' in alta || alta.fps[alta.fps.length-1] >= fpsRecomendados)) return 'alta'
+  if (profiles.equilibrada?.accepted) return 'equilibrada'
+  if (alta?.accepted) return 'alta'
+}
+
 function valida(value: unknown): value is Comprobacion {
   if (!value || typeof value !== 'object') return false
   const c = value as Comprobacion
-  if (c.version !== 1 || !fechaValida(c.checkedAt) || !c.profiles || typeof c.profiles !== 'object') return false
+  if (!fechaValida(c.checkedAt) || !c.profiles || typeof c.profiles !== 'object') return false
   const keys = Object.keys(c.profiles)
-  return keys.length > 0 && keys.every(k => perfiles.includes(k as Calidad) && informeValido(c.profiles[k as Calidad]))
+  if (c.version === 2) return keys.length === perfiles.length && perfiles.every(q => informeValido(c.profiles[q]))
+  return c.version === 1 && keys.length > 0 && keys.every(k => perfiles.includes(k as Calidad) && informeAnteriorValido(c.profiles[k as Calidad]))
 }
 
 /** A completed check is user data, not a cache invalidated by browser/pipeline updates. */
@@ -45,14 +72,19 @@ export class Aprobaciones {
     if (this.volatile) return this.volatile
     try {
       const stored: unknown = JSON.parse(this.storage().getItem(claveComprobacion) ?? 'null')
-      if (valida(stored)) return stored
+      if (valida(stored)) {
+        if (stored.version === 2) return stored
+        // Old rejections did not establish either a drawing error or two slow runs.
+        for (const q of perfiles) if (!stored.profiles[q]?.accepted) delete stored.profiles[q]
+        return Object.keys(stored.profiles).length ? stored : undefined
+      }
       // Preserve successful old checks regardless of their old GPU/browser/revision signature.
       const profiles: Comprobacion['profiles'] = {}
       let checkedAt = 0
       for (const quality of perfiles) {
         let old
         try { old = JSON.parse(this.storage().getItem(legacyKey(quality)) ?? 'null') } catch { continue }
-        if (fechaValida(old?.approvedAt) && informeValido(old?.report) && old.report.accepted) {
+        if (fechaValida(old?.approvedAt) && informeAnteriorValido(old?.report) && old.report.accepted) {
           profiles[quality] = old.report; checkedAt = Math.max(checkedAt, old.approvedAt)
         }
       }
@@ -63,8 +95,8 @@ export class Aprobaciones {
     } catch { /* Restricted storage must not prevent playing. */ }
   }
   save(profiles: Record<Calidad, InformeSondeo>) {
-    const check: Comprobacion = { version: 1, checkedAt: this.now(), profiles }
-    if (perfiles.some(q => !profiles[q]) || !valida(check)) throw new Error('Comprobación incompleta o inválida.')
+    const check: Comprobacion = { version: 2, checkedAt: this.now(), profiles }
+    if (!valida(check)) throw new Error('Comprobación incompleta o inválida.')
     this.write(check)
   }
   private write(check: Comprobacion) {

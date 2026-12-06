@@ -11,5 +11,20 @@ export function resumir(samples: readonly number[]) {
 export function habilitable(samples: readonly number[]) {
   if(samples.some(x=>!Number.isFinite(x)||x<=0))return false
   const stats = resumir(samples)
-  return samples.length >= 150 && stats.p95 !== null && stats.p95 <= 20 && stats.p99 !== null && stats.p99 <= 33.3
+  return cumpleUmbralAnterior(stats)
+}
+
+/** Only used to recognize approvals saved by the original stability check. */
+export function cumpleUmbralAnterior(s: {samples:number; p95:number|null; p99:number|null}) {
+  return s.samples >= 150 && s.p95 !== null && s.p95 <= 20 && s.p99 !== null && s.p99 <= 33.3
+}
+
+export const fpsMinimos = 12
+export const fpsRecomendados = 30
+
+export async function medirFluidez(medir: () => Promise<number>) {
+  const fps = [await medir()]
+  if (fps[0] < fpsMinimos) fps.push(await medir())
+  if (!fps.every(n => Number.isFinite(n) && n > 0)) throw new Error('La medición de FPS quedó incompleta.')
+  return { fps, accepted: fps[fps.length - 1] >= fpsMinimos }
 }

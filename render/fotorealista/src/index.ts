@@ -36,7 +36,11 @@ export async function create(options: OpcionesVisuales): Promise<SesionVisual> {
       const device=(renderer.backend as GPU.WebGPUBackend & {device:GPUDevice}).device
       void device.lost.then(info=>{if(info.reason==='destroyed'&&!disposed)options.onFailure('Se perdió el dispositivo gráfico.')})
       options.signal?.throwIfAborted()
-    } catch (error) { disposed=true;renderer.dispose(); throw error }
+    } catch (error) {
+      disposed=true; renderer.dispose()
+      if (!options.signal?.aborted) options.onFailure('No se pudo inicializar el render WebGPU.')
+      throw error
+    }
   }
   const high = options.quality === 'alta', maxPixels = high ? 2560*1440 : 1920*1080
   renderer.outputColorSpace = THREE.SRGBColorSpace
@@ -138,8 +142,12 @@ export async function create(options: OpcionesVisuales): Promise<SesionVisual> {
     for (const t of assets.slice(3,5)) t.mapping = THREE.EquirectangularReflectionMapping
     if (renderer instanceof GPU.WebGPURenderer) {
       const generator = new GPU.PMREMGenerator(renderer)
-      for (const t of assets.slice(3,5)) environmentTargets.push(generator.fromEquirectangular(t))
-      generator.dispose()
+      try {
+        for (const t of assets.slice(3,5)) environmentTargets.push(generator.fromEquirectangular(t))
+      } catch (error) {
+        if (!options.signal?.aborted) options.onFailure('WebGPU no pudo dibujar la iluminación del perfil.')
+        throw error
+      } finally { generator.dispose() }
     } else {
       const generator = new THREE.PMREMGenerator(renderer)
       for (const t of assets.slice(3,5)) environmentTargets.push(generator.fromEquirectangular(t))
@@ -479,8 +487,17 @@ export async function create(options: OpcionesVisuales): Promise<SesionVisual> {
     }
   }
   async function waitForGPU() {
-    if (renderer instanceof GPU.WebGPURenderer && renderer.backend instanceof GPU.WebGPUBackend)
-      await (renderer.backend as GPU.WebGPUBackend & {device:GPUDevice}).device.queue.onSubmittedWorkDone()
+    if (renderer instanceof GPU.WebGPURenderer && renderer.backend instanceof GPU.WebGPUBackend) {
+      const backend=renderer.backend as GPU.WebGPUBackend & {device:GPUDevice; get(pipeline:object):{error?:boolean}}
+      await backend.device.queue.onSubmittedWorkDone()
+      // r187 resolves compileAsync even on shader errors and skips the failed pipeline when drawing.
+      if (probeTarget && !disposed) {
+        const {caches}=(renderer as GPU.WebGPURenderer & {_pipelines:{caches:Map<string,object>}})._pipelines
+        for (const pipeline of caches.values()) {
+          if (backend.get(pipeline).error) throw new Error('WebGPU no pudo dibujar con los shaders de este perfil.')
+        }
+      }
+    }
   }
   async function compile() {
     const start = performance.now()

@@ -31,7 +31,7 @@ const watch=async page=>{
   })
 }
 try {
-  const context=await browser.newContext({viewport:{width:1600,height:1000}})
+  const context=await browser.newContext({viewport:{width:1600,height:1000},deviceScaleFactor:1.25})
   await context.addInitScript(()=>{localStorage.setItem('tuki.v1.preferencias.audio','false');localStorage.setItem('tuki.v1.preferencias.movimiento','"completo"')})
   let page=await context.newPage();await watch(page);await page.goto(url);await page.waitForFunction(()=>!!window.tukiQA)
   const preferences=async()=>{if(!await page.getByLabel('Visuales',{exact:true}).isVisible())await page.getByRole('button',{name:'Preferencias',exact:true}).click()}
@@ -57,12 +57,27 @@ try {
   await close();await page.screenshot({path:`${folder}/comprobacion-discreta.png`})
   const first=await ready('measured')
   assert(first.check.profiles.alta.accepted&&first.check.profiles.equilibrada.accepted,JSON.stringify(first.check))
+  const viewport=await page.locator('#mesa').evaluate(canvas=>{
+    const {width,height}=canvas.getBoundingClientRect()
+    return {width:Math.round(width),height:Math.round(height),dpr:devicePixelRatio}
+  })
+  for(const [quality,r] of Object.entries(first.check.profiles)){
+    const cap=quality==='alta'?2560*1440:1920*1080
+    const ratio=Math.min(viewport.dpr,Math.sqrt(cap/(viewport.width*viewport.height)))
+    assert.equal(r.width,Math.round(viewport.width*ratio))
+    assert.equal(r.height,Math.round(viewport.height*ratio))
+    assert.equal(r.fps.length,r.fps[0]<12?2:1)
+  }
+  const recommended=first.check.profiles.alta.fps.at(-1)>=30?'alta':'equilibrada'
+  assert.equal(first.quality,recommended)
+  await preferences()
+  assert.match(await page.locator('#pref-visuales-aprobacion').innerText(),new RegExp('Recomendamos '+(recommended==='alta'?'Alta':'Equilibrada')))
   const audit=await page.evaluate(()=>window.visualAudit)
   assert.equal(audit.probeShown,false);assert.equal(audit.messages.length,4)
   for(const field of ['armado','vista','seleccion','fase'])assert.deepEqual((await page.evaluate(()=>window.tukiQA.estado()))[field],before[field],field)
   const approval=await stored();report.checks.push({name:'Una comprobación mide ambos perfiles y ambos temas',check:first.check})
   // Changing profile reuses the same record, without a new benchmark.
-  await preferences();await page.getByLabel('Perfil',{exact:true}).selectOption('equilibrada');await ready('saved')
+  await preferences();await page.getByLabel('Perfil',{exact:true}).selectOption(first.quality==='alta'?'equilibrada':'alta');await ready('saved')
   assert.equal(await stored(),approval);assert.equal((await page.evaluate(()=>window.visualAudit.messages)).length,4)
   await badge();report.checks.push({name:'Equilibrada reutiliza la comprobación de la primera activación'})
   await stop();await badge();await close()
@@ -122,7 +137,8 @@ try {
   // Legacy approvals migrate without rerunning either previously approved profile.
   const legacy=structuredClone(persisted),origin=legacy.origins.find(o=>o.origin===new URL(url).origin)
   origin.localStorage=origin.localStorage.filter(e=>e.name!==key)
-  for(const q of ['alta','equilibrada'])origin.localStorage.push({name:`tuki.render.aprobacion.${q}`,value:JSON.stringify({signature:'older-pipeline-browser-gpu',approvedAt:10000,report:JSON.parse(approval).profiles[q]})})
+  const oldReport={accepted:true,results:['claro','oscuro'].map(theme=>({theme,accepted:true,samples:300,p50:16,p95:17,p99:17,max:18,over25:0,over50:0}))}
+  for(const q of ['alta','equilibrada'])origin.localStorage.push({name:`tuki.render.aprobacion.${q}`,value:JSON.stringify({signature:'older-pipeline-browser-gpu',approvedAt:10000,report:oldReport})})
   await fresh.close()
   const migrated=await browser.newContext({viewport:{width:1600,height:1000},storageState:legacy})
   page=await migrated.newPage();await watch(page);await page.goto(url);await ready('saved');await badge()
@@ -137,6 +153,20 @@ try {
   await page.waitForFunction(()=>window.tukiQA.render.fotorealista()?.message.includes('Comprobando luz'),null,{timeout:120000})
   await close();await page.getByRole('button',{name:'Cancelar preparación visual',exact:true}).click();assert.equal(await stored(),null)
   report.checks.push({name:'Borrar datos quita la tilde; cancelar no guarda un chequeo parcial'})
+  // Inject a renderer error in Alta only, using the real backend for both profiles.
+  await page.route('**/fotorealista/runtime/index.js',route=>route.fulfill({contentType:'text/javascript',body:`
+    import {create as original} from './index.js?prueba-fallo-alta'
+    export async function create(options) {
+      const session=await original(options)
+      if(options.quality==='alta') session.render=()=>options.onFailure('Falló el dibujo de Alta')
+      return session
+    }`}))
+  await page.reload();await page.waitForFunction(()=>!!window.tukiQA)
+  const fallback=await activate('measured')
+  assert.deepEqual(fallback.check.profiles.alta,{accepted:false,error:'Falló el dibujo de Alta'})
+  assert.equal(fallback.quality,'equilibrada')
+  assert.equal(await page.locator('#pref-calidad option[value=alta]').isDisabled(),true)
+  report.checks.push({name:'Un fallo gráfico de Alta permite probar, recomendar y usar Equilibrada'})
   assert.deepEqual(report.errors,[])
   console.log('CALIDAD: comprobación única, recarga sin Default, entrada completa, tilde en ambos temas y recuperación: OK')
 } finally {await writeFile(`${folder}/informe.json`,JSON.stringify(report,null,2));await browser.close()}

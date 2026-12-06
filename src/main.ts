@@ -11,7 +11,7 @@ import { fichaInventario, MenuInventario, type OpcionInventario } from './invent
 import { normalizarFavoritos } from './favoritos'
 import { activosDeMesa, anticiparMesa } from './precarga'
 import { anticiparModelo } from './modelos'
-import { aprobaciones, claveComprobacion, perfiles } from './render/aprobacion'
+import { aprobaciones, claveComprobacion, perfilRecomendado, perfiles } from './render/aprobacion'
 import { campana, variantes, nivelPorId } from './levels'
 type Editor = import('./editor').Editor
 import { alturasCompatibles } from './superficies-trazo'
@@ -1283,6 +1283,7 @@ function preferenciaAudio() {
 function mostrarEstadoVisual() {
   const state=controlVisual?.state
   const check=aprobaciones.read(),approved=perfiles.filter(q=>check?.profiles[q]?.accepted)
+  const recommended=check?.version===2 && perfilRecomendado(check.profiles)
   const busy=!!state?.busy||preparandoInicioCalidad
   const status=dialog.querySelector<HTMLElement>('#pref-visuales-estado')
   if(status)status.textContent=state?.message||mensajeVisual||(check?'La comprobación está guardada.':'Calidad requiere una única comprobación de Alta y Equilibrada.')
@@ -1290,13 +1291,19 @@ function mostrarEstadoVisual() {
   if(badge){
     badge.hidden=!check
     badge.textContent=check?(approved.length?'✓ Calidad comprobada · '+approved.map(q=>q==='alta'?'Alta':'Equilibrada').join(' y '):'✓ Comprobación realizada · Ningún perfil habilitado')+(aprobaciones.persistent?'':' · Solo en esta pestaña'):''
+    if(recommended) badge.textContent+=' · Recomendamos '+(recommended==='alta'?'Alta':'Equilibrada')
   }
   const selector=dialog.querySelector<HTMLSelectElement>('#pref-visuales')
   if(selector)selector.value=busy?'fotorealista':state?(state.active?'fotorealista':'actual'):mensajeVisual?'actual':preferencias.visuales
   const quality=dialog.querySelector<HTMLSelectElement>('#pref-calidad')
   if(quality){
     quality.value=preferencias.calidadFotorealista;quality.disabled=busy||!!check&&!approved.length
-    for(const option of quality.options)option.disabled=!!check&&!approved.includes(option.value as 'alta'|'equilibrada')
+    for(const option of quality.options) {
+      const result=check?.profiles[option.value as 'alta'|'equilibrada']
+      option.disabled=result?.accepted===false
+      option.textContent=(option.value==='alta'?'Alta':'Equilibrada')+
+        (result?.accepted===false ? ('error' in result?' · Falló al dibujar':' · Menos de 12 FPS dos veces') : '')
+    }
   }
   const retry=dialog.querySelector<HTMLButtonElement>('#pref-visuales-reintentar')
   if(retry)retry.disabled=busy

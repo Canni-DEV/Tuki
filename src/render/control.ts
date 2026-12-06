@@ -2,15 +2,14 @@ import type { Espacio } from '../espacio'
 import type { Calidad, ModuloVisual, SesionVisual } from './contrato'
 import { PresentacionRender } from './presentacion'
 import { estadoIconos, prepararIconos } from '../precarga'
-import { aprobaciones, perfiles } from './aprobacion'
-import type { InformeSondeo } from './sondeo'
+import { aprobaciones, perfilRecomendado, perfiles, type InformeSondeo } from './aprobacion'
 
 export interface EstadoVisual { active: boolean; busy: boolean; message: string; quality: Calidad; report?: unknown; qualification?: 'saved'|'measured' }
 async function compatible(): Promise<GPUAdapter | string> {
   if (!isSecureContext || !navigator.gpu) return 'Este navegador no tiene WebGPU disponible. Podés seguir usando Default.'
   try {
     const adapter = await navigator.gpu.requestAdapter({powerPreference:'high-performance'})
-    if (!adapter || adapter.limits.maxTextureDimension2D < 4096 || adapter.limits.maxColorAttachments < 4)
+    if (!adapter)
       return 'Este dispositivo no reúne los requisitos de Calidad.'
     return adapter
   } catch { return 'No se pudo acceder a WebGPU. Podés volver a comprobarlo.' }
@@ -45,33 +44,64 @@ export class ControlVisual {
       const module = await import(/* @vite-ignore */ `${import.meta.env.BASE_URL}fotorealista/runtime/index.js`) as ModuloVisual
       abort.signal.throwIfAborted()
       let sessionQuality: Calidad | undefined
-      const create=async(q:Calidad)=>{
-        this.session?.dispose();this.session=undefined;this.canvas?.remove()
-        const canvas=document.createElement('canvas');this.canvas=canvas
+      let probeFailure: AbortController | undefined
+      const create=async(q:Calidad, signal=abort.signal)=>{
+        const canvas=document.createElement('canvas')
+        this.canvas?.remove();this.canvas=canvas
+        this.session?.dispose();this.session=undefined;sessionQuality=undefined
         canvas.dataset.render='fotorealista';canvas.setAttribute('aria-hidden','true')
         Object.assign(canvas.style,{position:'absolute',inset:'0',width:'100%',height:'100%',pointerEvents:'none',visibility:'hidden'})
         this.space.canvas.parentElement!.insertBefore(canvas,this.space.canvas.nextSibling)
-        const session=await module.create({canvas,backend:'webgpu',quality:q,effect:'contacto',signal:abort.signal,resourceURL:`${import.meta.env.BASE_URL}fotorealista/recursos/`,
-          onFailure:reason=>queueMicrotask(()=>{if(generation===this.generation)this.fail(reason)})})
-        if(abort.signal.aborted){session.dispose();canvas.remove();abort.signal.throwIfAborted()}
+        const session=await module.create({canvas,backend:'webgpu',quality:q,effect:'contacto',signal,resourceURL:`${import.meta.env.BASE_URL}fotorealista/recursos/`,
+          onFailure:reason=>{
+            if(generation!==this.generation || canvas!==this.canvas) return
+            if(probeFailure) probeFailure.abort(new Error(reason))
+            else queueMicrotask(()=>{if(generation===this.generation && canvas===this.canvas)this.fail(reason)})
+          }})
+        if(signal.aborted){session.dispose();canvas.remove();signal.throwIfAborted()}
         this.session=session;sessionQuality=q;return session
       }
       let check=aprobaciones.read()
-      const measured=repeat||!check
+      const measured=repeat||!check?.profiles[quality]
       if(measured) {
-        const {sondear}=await import('./sondeo')
+        const {prepararSondeo,FalloDibujo}=await import('./sondeo')
         const results={} as Record<Calidad,InformeSondeo>
-        for(const q of perfiles) {
+        const alOcultar=()=>{if(document.hidden)abort.abort(new Error('Volvé a la pestaña y repetí la comprobación.'))}
+        document.addEventListener('visibilitychange',alOcultar)
+        let mesa: Awaited<ReturnType<typeof prepararSondeo>> | undefined
+        try {
+          alOcultar()
           abort.signal.throwIfAborted()
-          this.notify({message:`Preparando perfil ${q==='alta'?'Alta':'Equilibrada'}…`})
-          const session=await create(q)
-          results[q]=await sondear(session,this.space.canvas,q,abort.signal,message=>this.notify({message:`${q==='alta'?'Alta':'Equilibrada'} · ${message}`}))
+          mesa=await prepararSondeo(this.space,abort.signal)
+          for(const q of perfiles) {
+            abort.signal.throwIfAborted()
+            const nombre=q==='alta'?'Alta':'Equilibrada'
+            this.notify({message:`Preparando perfil ${nombre}…`})
+            probeFailure=new AbortController()
+            const signal=AbortSignal.any([abort.signal,probeFailure.signal])
+            try {
+              const session=await create(q,signal)
+              results[q]=await mesa.probar(session,signal,message=>this.notify({message:`${nombre} · ${message}`}))
+              signal.throwIfAborted()
+            } catch(error) {
+              abort.signal.throwIfAborted()
+              const failure=probeFailure.signal.reason ?? error
+              if(!probeFailure.signal.aborted && !(failure instanceof FalloDibujo)) throw error
+              results[q]={accepted:false,error:failure.message || 'El perfil falló al dibujar.'}
+            }
+          }
+        } finally {
+          probeFailure=undefined
+          document.removeEventListener('visibilitychange',alOcultar)
+          mesa?.dispose()
         }
         abort.signal.throwIfAborted()
         // Commit both results together. A cancelled retest retains the previous check.
         aprobaciones.save(results);check=aprobaciones.read()
       }
-      const selected=check?.profiles[quality]?.accepted?quality:perfiles.find(q=>check?.profiles[q]?.accepted)
+      const recommended=check && perfilRecomendado(check.profiles)
+      const selected=measured && !repeat && quality==='alta' ? recommended :
+        check?.profiles[quality]?.accepted ? quality : recommended
       if(!selected)throw new Error('La comprobación no habilitó ningún perfil de Calidad. Podés repetirla voluntariamente desde Preferencias.')
       const report=check!.profiles[selected]
       this.notify({quality:selected})
@@ -100,7 +130,7 @@ export class ControlVisual {
       this.canvas!.style.visibility='visible'
       this.space.perfilMiniaturas=selected
       this.space.canvas.dispatchEvent(new Event('miniaturasvisuales'))
-      this.notify({busy:false,active:true,message:selected===quality?'Calidad lista.':`Calidad lista en ${selected==='alta'?'Alta':'Equilibrada'}; el perfil solicitado no está aprobado.`})
+      this.notify({busy:false,active:true,message:`Calidad lista en ${selected==='alta'?'Alta':'Equilibrada'}.`})
       this.pause(false);return true
     } catch(error) {
       if(generation===this.generation) this.fail(error instanceof Error?error.message:String(error))
