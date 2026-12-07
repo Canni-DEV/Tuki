@@ -1,3 +1,4 @@
+import { actualizarEsquema } from './esquema-almacen'
 /** Storage revisions are local concurrency tokens, never physics revisions. */
 export interface Registro<T> { id: string; revisionGuardado: number; valor: T; recuperada?: boolean }
 export interface Resumen {
@@ -6,7 +7,7 @@ export interface Resumen {
   recuperada?: boolean
   tipos?: import('./types').TipoColocable[]; secuencias?: boolean
 }
-type Tabla = 'documentos' | 'intentos' | 'victorias'
+type Tabla = 'documentos' | 'intentos' | 'victorias' | 'perfil' | 'escenarios' | 'soluciones' | 'borradores'
 export class ConflictoGuardado extends Error {
   constructor() { super('El documento cambió en otra pestaña. Volvé a abrirlo antes de borrarlo.') }
 }
@@ -19,18 +20,15 @@ export class Almacen extends EventTarget {
     super()
     if (typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined') {
       this.canal = new BroadcastChannel(nombre)
-      this.canal.onmessage = () => this.dispatchEvent(new Event('cambio'))
+      this.canal.onmessage = e => this.dispatchEvent(new Event(e.data === 'perfil' ? 'perfil' : 'cambio'))
     }
   }
   abrir(): Promise<IDBDatabase> {
     if (this.db) return Promise.resolve(this.db)
     return this.apertura ??= new Promise<IDBDatabase>((resolve, reject) => {
       let terminado = false
-      const req = indexedDB.open(this.nombre, 1)
-      req.onupgradeneeded = () => {
-        for (const tabla of ['documentos', 'intentos', 'indice']) req.result.createObjectStore(tabla, { keyPath: 'id' })
-        req.result.createObjectStore('victorias')
-      }
+      const req = indexedDB.open(this.nombre, 2)
+      req.onupgradeneeded = e => actualizarEsquema(req.result, e.oldVersion)
       const fallar = () => { terminado = true; reject(req.error ?? new Error('El guardado local está ocupado. Volvé a intentar.')) }
       req.onerror = fallar
       req.onblocked = () => { terminado = true; reject(new Error('El guardado local está ocupado. Volvé a intentar.')) }
@@ -44,7 +42,22 @@ export class Almacen extends EventTarget {
     }).catch(error => { this.apertura = undefined; throw error })
   }
   cerrar() { this.db?.close(); this.db = undefined; this.apertura = undefined }
-  private avisar() { this.canal?.postMessage(null); this.dispatchEvent(new Event('cambio')) }
+  avisar(tipo: 'cambio' | 'perfil' = 'cambio') { this.canal?.postMessage(tipo); this.dispatchEvent(new Event(tipo)) }
+
+  /** Resolve after commit, including for reads. Never await unrelated work inside an IDB transaction. */
+  async transaccion<T>(tablas: string[], modo: IDBTransactionMode, operar: (tx: IDBTransaction) => () => T): Promise<T> {
+    const db = await this.abrir()
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(tablas, modo)
+      try {
+        const resultado = operar(tx)
+        tx.oncomplete = () => {
+          try { resolve(resultado()) } catch (error) { reject(error) }
+        }
+      } catch (error) { tx.abort(); reject(error) }
+      tx.onabort = () => reject(tx.error ?? new Error('La operación de guardado fue interrumpida.'))
+    })
+  }
   async leer<T>(tabla: Tabla, id: string): Promise<T | undefined> {
     const db = await this.abrir()
     return new Promise((resolve, reject) => {

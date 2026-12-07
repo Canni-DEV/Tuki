@@ -38,6 +38,14 @@ test('documentación no ejecuta físicas ni navegador; editor, persistencia y au
     assert.equal(p.unitariasTodas, false); assert.equal(p.navegadorTodos, false); assert.ok(p.navegador.length)
   }
 })
+test('el esquema de guardado y el historial ejercitan migración, deduplicación y reproducción en ambos motores', () => {
+  for (const modulo of ['esquema-almacen', 'datos-perfil', 'soluciones', 'vista-soluciones']) {
+    const plan = crearPlan(['src/' + modulo + '.ts'])
+    assert.ok(plan.navegador.some(g => g.archivos.includes('qa/e2e/soluciones.spec.ts')))
+    assert.ok(plan.unitarias.some(g => g.archivos.includes('qa/soluciones.test.ts')))
+    assert.deepEqual(plan.proyectos, ['chromium','firefox'])
+  }
+})
 test('el shader selecciona su regresión unitaria y una herramienta de render no reduce rutas desconocidas', () => {
   const render = crearPlan(['render/fotorealista/src/puntos.ts'])
   assert.ok(render.unitarias.some(g => g.archivos.includes('qa/render-puntos.test.ts')))

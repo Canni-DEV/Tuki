@@ -1,3 +1,4 @@
+import { prepararPerfil } from './perfil.mjs'
 import { chromium } from 'playwright'
 import { writeFile } from 'node:fs/promises'
 const browser=await chromium.launch({executablePath:process.env.TUKI_CHROME??'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true,ignoreDefaultArgs:['--enable-unsafe-swiftshader']})
@@ -6,7 +7,7 @@ const output=process.env.TUKI_RENDER_OUTPUT??'.qa-local/fotorealista/jugadas-rea
 try {
   const page=await browser.newPage({viewport:{width:2560,height:1440}})
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
-  await page.addInitScript(()=>{localStorage.setItem('tuki.v1.preferencias.audio','false');localStorage.setItem('tuki.v1.preferencias.movimiento','"completo"')})
+  await prepararPerfil(page, { movimiento: 'completo' })
   await page.goto(process.env.TUKI_BASE_URL??'http://127.0.0.1:4176/?revision');await page.waitForFunction(()=>!!window.tukiQA)
   await page.evaluate(()=>window.tukiQA.cargar('vuelta'))
   await page.getByRole('button',{name:'Preferencias',exact:true}).click();await page.getByLabel('Visuales',{exact:true}).selectOption('fotorealista')

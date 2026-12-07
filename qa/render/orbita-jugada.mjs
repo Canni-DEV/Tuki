@@ -1,3 +1,4 @@
+import { prepararPerfil } from './perfil.mjs'
 // Visual motion coverage is separate from timing benchmarks (video/screenshot overhead).
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
@@ -7,7 +8,7 @@ const browser=await chromium.launch({executablePath:process.env.TUKI_CHROME??'C:
 const report={qualification:[],runs:[],errors:[]}
 try {
   const prepare=async context=>{
-    await context.addInitScript(()=>{localStorage.setItem('tuki.v1.preferencias.audio','false');localStorage.setItem('tuki.v1.preferencias.movimiento','"completo"')})
+    await prepararPerfil(context, { movimiento: 'completo' })
     const page=await context.newPage()
     page.on('pageerror',e=>report.errors.push(e.message));page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text())})
     await page.goto(process.env.TUKI_BASE_URL??'http://127.0.0.1:4176/?revision');await page.waitForFunction(()=>!!window.tukiQA)
@@ -30,7 +31,7 @@ try {
     const state=await ready(probe,quality);assert.equal(state.qualification,quality==='alta'?'measured':'saved');report.qualification.push(state)
   }
   await probe.getByLabel('Visuales',{exact:true}).selectOption('actual')
-  const storageState=await qualification.storageState();await qualification.close()
+  const storageState=await qualification.storageState({indexedDB:true});await qualification.close()
   const context=await browser.newContext({viewport:{width:1600,height:1000},storageState,recordVideo:{dir:folder,size:{width:1600,height:1000}}})
   const page=await prepare(context)
   for(const quality of ['alta','equilibrada'])for(const theme of ['claro','oscuro']) {

@@ -1,10 +1,10 @@
-import { test, expect } from './entorno'
+import { abrirRevision, test, expect } from './entorno'
 import os from 'node:os'
 
 for(const total of [100,200])test('rendimiento real con '+total+' objetos y cuatro dispositivos activos',async({page,browser},info)=>{
   test.skip(process.env.TUKI_PERF!=='1','Medición ligada al equipo de aceptación; ejecutar con TUKI_PERF=1 y sin otras pruebas simultáneas.')
   await page.addInitScript(()=>{if(location.protocol==='http:')window.tukiPrueba.sembrar({completados:['recta','libro','salto','espera','saltos','contrapeso','puerta'],audio:false,movimiento:'reducido'})})
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.evaluate(n=>window.tukiQA.cargar('dispositivos'+n),total)
   await page.getByRole('button',{name:'Empujar',exact:true}).click()
   await page.waitForFunction(()=>window.tukiQA.estado().fase==='resultado')

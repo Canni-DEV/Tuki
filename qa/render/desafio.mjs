@@ -1,3 +1,4 @@
+import { prepararPerfil } from './perfil.mjs'
 import { chromium } from 'playwright'
 import { readFile,writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
@@ -14,7 +15,7 @@ let page
 try {
   page=await browser.newPage({viewport:{width:1920,height:1080}})
   page.on('pageerror',e=>report.errors.push(e.message));page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text())})
-  await page.addInitScript(()=>{localStorage.setItem('tuki.v1.campana.recta','true');localStorage.setItem('tuki.v1.preferencias.audio','false');localStorage.setItem('tuki.v1.preferencias.movimiento','"reducido"')})
+  await prepararPerfil(page, { movimiento: 'reducido', completados: ['recta'] })
   await page.goto(process.env.TUKI_BASE_URL??'http://127.0.0.1:4176/?revision');await page.waitForFunction(()=>!!window.tukiQA)
   await page.getByRole('button',{name:'Preferencias',exact:true}).click()
   await page.getByLabel('Perfil',{exact:true}).selectOption('equilibrada');await page.getByLabel('Visuales',{exact:true}).selectOption('fotorealista')

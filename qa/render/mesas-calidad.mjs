@@ -1,3 +1,4 @@
+import { prepararPerfil } from './perfil.mjs'
 import assert from 'node:assert/strict'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -24,9 +25,8 @@ try {
     page.on('request',r=>{if(r.url().includes('/fotorealista/'))requests.push(r.url())})
     page.on('pageerror',e=>report.errors.push(e.message))
     page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text())})
+    await prepararPerfil(page, { movimiento: 'reducido' })
     await page.addInitScript(()=>{
-      localStorage.setItem('tuki.v1.preferencias.audio','false')
-      localStorage.setItem('tuki.v1.preferencias.movimiento','"reducido"')
       // During a falling-domino capture, advance every callback with the same
       // native timestamp together, then hold the pose until the screenshot.
       const raf=requestAnimationFrame.bind(window),now=performance.now.bind(performance)

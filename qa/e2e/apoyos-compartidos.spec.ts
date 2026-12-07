@@ -1,5 +1,5 @@
 import { piezaInventario, cerrarInventario } from './inventario'
-import { expect, test } from './entorno'
+import { abrirRevision, expect, test } from './entorno'
 import { readFile } from 'node:fs/promises'
 import { alturaApoyos, mesaApoyosCompartidos } from '../apoyos-compartidos'
 import type { Armado } from '../../src/types'
@@ -9,7 +9,7 @@ for (const tipo of ['rampa', 'canal', 'curva90', 'embudo'] as const)
     await page.addInitScript(() => window.tukiPrueba.sembrar({
       completados: ['recta', 'curva', 'libro', 'taza', 'vuelta'], audio: false, movimiento: 'reducido',
     }))
-    await page.goto('./?revision')
+    await abrirRevision(page)
     await page.getByRole('button', { name: 'Taller libre', exact: true }).click()
     const doc = mesaApoyosCompartidos(3)
     await page.locator('#archivo-mesa').setInputFiles({ name: 'apoyos.tuki.json', mimeType: 'application/json',

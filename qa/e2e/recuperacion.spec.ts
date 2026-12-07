@@ -1,4 +1,4 @@
-import { expect, test } from './entorno'
+import { abrirRevision, expect, test } from './entorno'
 
 test('la portada difiere física y La recta no carga mecanismos ajenos ni espera un WAV pendiente', async ({ page }) => {
   const pedidos: string[] = []
@@ -14,7 +14,7 @@ test('la portada difiere física y La recta no carga mecanismos ajenos ni espera
 
 test('doble clic en copiar crea una sola mesa y una respuesta tardía no cambia el destino', async ({ page }) => {
   await page.addInitScript(() => window.tukiPrueba.sembrar({ completados: ['recta'], audio: false, movimiento: 'reducido' }))
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.evaluate(() => window.tukiQA.cargar('recta'))
   await page.getByRole('button', { name: 'Más acciones', exact: true }).click()
   await page.evaluate(() => {
@@ -38,7 +38,7 @@ test('doble clic en copiar crea una sola mesa y una respuesta tardía no cambia 
 
 test('recuperar WebGL vuelve a dibujar la misma mesa sin modificar su armado', async ({ page }) => {
   await page.addInitScript(() => window.tukiPrueba.sembrar({ audio: false, movimiento: 'reducido' }))
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.evaluate(() => window.tukiQA.cargar('recta'))
   const antes = await page.evaluate(() => ({ armado: window.tukiQA.estado().armado, vista: window.tukiQA.estado().vista }))
   await page.evaluate(() => new Promise<void>((resolve, reject) => {

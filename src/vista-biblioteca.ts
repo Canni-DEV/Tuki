@@ -19,11 +19,12 @@ export function vistaBiblioteca(entradas: Resumen[], retos: Resumen[], completad
       iconButton('opciones-mesa', 'Opciones de mesa', 'mas') + '</div></article><nav class="atril creaciones" aria-label="Mesas guardadas">' + fichas + '</nav>'
       : '<div class="acciones">' + acciones + '</div>') + '</section>' +
     (entry ? '<div class="gestion">' + acciones + '</div>' : '') +
-    '<section class="retos-locales" aria-label="Mis desafíos"><h2>Mis desafíos</h2>' +
+    '<section class="retos-locales" aria-label="Mis desafíos"><h2>Mis desafíos</h2>' + button('historial', 'Historial general') +
     ([...retos].map(e => '<article><h3>' + html((e.recuperada ? 'Copia recuperada · ' : '') + e.nombre) + '</h3><p>' +
       (e.estado === 'certificado' ? (completados.has(e.victoria ?? '') ? 'Completado' : 'Certificado') : 'Borrador') + '</p><div class="acciones">' +
       (e.estado === 'certificado' ? button('reto-jugar-' + e.id, 'Jugar', 'play') : '') +
       (e.propio ? button('reto-autor-' + e.id, 'Editar desafío') : '') + button('reto-exportar-' + e.id, 'Exportar') +
-      (completados.has(e.victoria ?? '') ? button('reto-solucion-' + e.id, 'Ver solución') : '') +
+      button('historial-reto-' + e.id, 'Mis soluciones') +
+      (completados.has(e.victoria ?? '') ? button('reto-solucion-' + e.id, 'Solución del autor') : '') +
       button('reto-borrar-' + e.id, 'Borrar') + '</div></article>').join('') || '<p>Podés crear un desafío desde una mesa del taller o importar uno.</p>') + '</section>'
 }

@@ -1,4 +1,4 @@
-import { expect, type Page } from './entorno'
+import { abrirRevision, expect, type Page } from './entorno'
 import { test } from './reloj-partida'
 import { readFileSync } from 'node:fs'
 const codigoMedidor = readFileSync(new URL('./medidor.worklet.js', import.meta.url), 'utf8')
@@ -63,7 +63,7 @@ async function observar(page: Page) {
       return fuente
     }
   }, codigoMedidor)
-  await page.goto('./?revision')
+  await abrirRevision(page)
 }
 
 test('cuatro volúmenes independientes se aplican con el teclado y sobreviven al silencio y la recarga', async ({ page }) => {

@@ -1,3 +1,4 @@
+import { prepararPerfil } from './perfil.mjs'
 import assert from 'node:assert/strict'
 import { mkdir, writeFile, readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
@@ -32,7 +33,7 @@ const watch=async page=>{
 }
 try {
   const context=await browser.newContext({viewport:{width:1600,height:1000},deviceScaleFactor:1.25})
-  await context.addInitScript(()=>{localStorage.setItem('tuki.v1.preferencias.audio','false');localStorage.setItem('tuki.v1.preferencias.movimiento','"completo"')})
+  await prepararPerfil(context, { movimiento: 'completo' })
   let page=await context.newPage();await watch(page);await page.goto(url);await page.waitForFunction(()=>!!window.tukiQA)
   const preferences=async()=>{if(!await page.getByLabel('Visuales',{exact:true}).isVisible())await page.getByRole('button',{name:'Preferencias',exact:true}).click()}
   const close=async()=>{if(await page.getByRole('button',{name:'Cerrar',exact:true}).isVisible())await page.getByRole('button',{name:'Cerrar',exact:true}).click()}
@@ -42,7 +43,7 @@ try {
   }
   const activate=async expected=>{await preferences();await page.getByLabel('Visuales',{exact:true}).selectOption('fotorealista');return ready(expected)}
   const stop=async()=>{await preferences();await page.getByLabel('Visuales',{exact:true}).selectOption('actual')}
-  const stored=()=>page.evaluate(key=>localStorage.getItem(key),key)
+  const stored=()=>page.evaluate(async key=>(await window.tukiRevision.almacen.leer('perfil',key)) ?? null,key)
   const badge=async()=>{
     await preferences();assert.match(await page.locator('#pref-visuales-aprobacion').innerText(),/✓ Calidad comprobada · Alta y Equilibrada/)
     assert.equal(await page.getByRole('button',{name:'Comprobar Calidad',exact:true}).isVisible(),false)
@@ -113,7 +114,7 @@ try {
       assert.equal(await stored(),approval)
     }
   }
-  const persisted=await context.storageState()
+  const persisted=await context.storageState({indexedDB:true})
   // A fresh context keeps only actual persisted data and a different browser identity.
   await context.close()
   const fresh=await browser.newContext({viewport:{width:1280,height:800},storageState:persisted,userAgent:'Tuki QA browser update'})
@@ -129,14 +130,15 @@ try {
   await page.getByLabel('Visuales',{exact:true}).selectOption('fotorealista')
   await page.waitForFunction(()=>!window.tukiQA.render.fotorealista().busy)
   assert.equal(await page.evaluate(()=>window.tukiQA.render.fotorealista().active),false);assert.equal(await stored(),approval)
-  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tuki.v1.preferencias.visuales'))),'fotorealista')
+  assert.equal(await page.evaluate(async()=>JSON.parse(await window.tukiRevision.almacen.leer('perfil','tuki.v1.preferencias.visuales'))),'fotorealista')
   await badge();await page.unrouteAll();await activate('saved')
   await page.evaluate(()=>window.tukiQA.render.perderDispositivo());await page.waitForFunction(()=>!window.tukiQA.render.fotorealista().active)
   assert.equal(await stored(),approval);await badge();await activate('saved')
   report.checks.push({name:'Fallo de recursos y pérdida GPU conservan preferencia y comprobación'})
   // Legacy approvals migrate without rerunning either previously approved profile.
   const legacy=structuredClone(persisted),origin=legacy.origins.find(o=>o.origin===new URL(url).origin)
-  origin.localStorage=origin.localStorage.filter(e=>e.name!==key)
+  delete origin.indexedDB
+  origin.localStorage.push({name:'tuki.v1.preferencias.visuales',value:'"fotorealista"'})
   const oldReport={accepted:true,results:['claro','oscuro'].map(theme=>({theme,accepted:true,samples:300,p50:16,p95:17,p99:17,max:18,over25:0,over50:0}))}
   for(const q of ['alta','equilibrada'])origin.localStorage.push({name:`tuki.render.aprobacion.${q}`,value:JSON.stringify({signature:'older-pipeline-browser-gpu',approvedAt:10000,report:oldReport})})
   await fresh.close()
@@ -146,7 +148,7 @@ try {
   assert.equal(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('tuki.render.aprobacion.')).length),0)
   report.checks.push({name:'Migración de las dos aprobaciones anteriores sin repetir pruebas'})
   // Erasing user data removes the tick and allows a fresh single check.
-  await stop();await page.evaluate(()=>localStorage.clear());await page.reload();await page.waitForFunction(()=>!!window.tukiQA);await preferences()
+  await stop();await page.evaluate(async()=>{localStorage.clear();await window.tukiRevision.almacen.transaccion(['perfil'],'readwrite',tx=>{tx.objectStore('perfil').clear();return ()=>undefined})});await page.reload();await page.waitForFunction(()=>!!window.tukiQA);await preferences()
   assert.equal(await page.locator('#pref-visuales-aprobacion').isVisible(),false)
   assert.equal(await page.getByRole('button',{name:'Comprobar Calidad',exact:true}).isVisible(),true)
   await page.getByLabel('Visuales',{exact:true}).selectOption('fotorealista')

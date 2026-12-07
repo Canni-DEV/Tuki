@@ -93,8 +93,8 @@ export function crearPlan(rutas) {
       if (modulo === 'configuracion-editor') browser(['dispositivos', 'secuencias']).forEach(x => b.add(x))
       continue
     }
-    if (/^(almacen|guardado.*|estado-guardado|claves|progreso|desbloqueos|sellos|favoritos|descargas|biblioteca.*|vista-biblioteca|desafios.*|certificacion|ui-desafios)$/.test(modulo)) {
-      agregar('persistencia y progreso', unit(['guardado', 'favoritos', 'desafios', 'validacion-worker']), browser(['persistencia', 'recuperacion', 'desafios', 'causalidad']), true); continue
+    if (/^(almacen|esquema-almacen|datos-perfil|soluciones|vista-soluciones|guardado.*|estado-guardado|claves|progreso|desbloqueos|sellos|favoritos|descargas|biblioteca.*|vista-biblioteca|desafios.*|certificacion|ui-desafios)$/.test(modulo)) {
+      agregar('persistencia y progreso', unit(['guardado', 'soluciones', 'favoritos', 'desafios', 'validacion-worker']), browser(['persistencia', 'soluciones', 'recuperacion', 'desafios', 'causalidad']), true); continue
     }
     if (/^(audio|musica|victoria)$/.test(modulo) || /^public\/audio\//.test(f)) {
       agregar('audio y victoria', [], browser(['audio', 'victoria', 'causalidad']), true); continue

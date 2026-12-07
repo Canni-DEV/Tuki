@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './entorno'
+import { abrirRevision, test, expect, type Page } from './entorno'
 import type { Light, Scene, SpotLight } from 'three'
 import { fondos, type FondoVisual } from '../../src/fondo'
 
@@ -10,7 +10,7 @@ async function elegir(page: Page, valor: 'claro' | 'oscuro' | 'sistema') {
 
 test('Claro, Oscuro y Según el sistema se guardan y respetan los cambios del sistema', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
-  await page.goto('./?revision')
+  await abrirRevision(page)
   const raiz = page.locator('html')
   // Existing players and fresh profiles keep the original appearance until opting in.
   await expect(raiz).toHaveAttribute('data-apariencia', 'claro')
@@ -66,7 +66,7 @@ async function observarEscena(page: Page) {
 
 test('alternar conserva armado, selección, cámara, miniaturas y el resultado de la cadena', async ({ page }) => {
   await observarEscena(page)
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.evaluate(() => window.tukiQA.cargar('recta'))
   await expect(page.getByRole('button', { name: 'Empujar', exact: true })).toBeEnabled()
   const p = await page.evaluate(() => window.tukiQA.proyectar([0, .025, 0]))
@@ -112,7 +112,7 @@ test('la noche cubre portada, niveles, ayudas y Taller en escritorio y móvil', 
   })
   const errores: string[] = []
   page.on('pageerror', e => errores.push(e.message))
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.getByRole('button', { name: 'Desafíos', exact: true }).click()
   for (const nivel of ['libro', 'taza', 'mate']) {
     await page.locator('[data-level=' + nivel + ']').click()

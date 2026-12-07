@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './entorno'
+import { abrirRevision, expect, test, type Page } from './entorno'
 import { mesaLibrosTrazo, mesaPuenteTrazo } from '../libros-trazo'
 import type { PiezaColocada } from '../../src/types'
 import type { Scene } from 'three'
@@ -11,7 +11,7 @@ async function abrir(page: Page, mesa = mesaLibrosTrazo(), apariencia = 'claro')
   await page.addInitScript(apariencia => window.tukiPrueba.sembrar({
     completados: ['recta'], audio: false, movimiento: 'reducido', apariencia,
   }), apariencia)
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.getByRole('button', { name: 'Taller libre', exact: true }).click()
   await page.locator('#archivo-mesa').setInputFiles({ name: 'trazado.tuki.json', mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify(mesa)) })
@@ -42,7 +42,7 @@ test('la fila dibujada conserva la orientación al pasar por ambos lados de la t
     })
     Object.assign(window, { __THREE_DEVTOOLS__: hook, matricesFilaDibujada: [] })
   })
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.locator('[data-action=jugar-curva]').click()
   await page.getByRole('button', { name: 'Vista superior', exact: true }).click()
   for (const lado of [-1, 1]) {

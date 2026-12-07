@@ -1,4 +1,4 @@
-import { expect } from './entorno'
+import { abrirRevision, expect } from './entorno'
 import { test } from './reloj-partida'
 import nivel from '../../src/data/disparo.json' with { type: 'json' }
 
@@ -12,7 +12,7 @@ for (const [width, height] of [[1366, 768], [390, 844]]) for (const apariencia o
         completados: [], audio: false, movimiento: 'reducido', apariencia,
       })
     }, apariencia)
-    await page.goto('./?revision')
+    await abrirRevision(page)
     await page.evaluate(() => window.tukiQA.cargar('disparo'))
     await expect(page.getByRole('button', { name: 'Empujar', exact: true })).toBeEnabled()
     const puntos = nivel.objetos.filter(p => ['inicio', 'meta', 'mando', 'lanzador'].includes(p.id))
@@ -35,7 +35,7 @@ for (const [width, height] of [[1366, 768], [390, 844]]) for (const apariencia o
 
 for (const nombre of ['disparo-atajo', 'disparo-rodeo']) {
   test(`${nombre}: el atajo termina sin disparo ni victoria`, async ({ page, pausarPartida }) => {
-    await page.goto('./?revision')
+    await abrirRevision(page)
     await page.evaluate(n => window.tukiQA.cargar(n), nombre)
     await pausarPartida()
     await page.getByRole('button', { name: 'Empujar', exact: true }).click()

@@ -1,3 +1,4 @@
+import { datosPerfil } from '../datos-perfil'
 import type { Calidad } from './contrato'
 import { cumpleUmbralAnterior, fpsMinimos, fpsRecomendados, type resumir } from './metricas'
 
@@ -16,7 +17,7 @@ export interface Comprobacion {
   checkedAt: number
   profiles: Informes
 }
-type Almacen = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+type Almacen = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> & { pendiente?(k: string): boolean }
 const legacyKey = (quality: Calidad) => `tuki.render.aprobacion.${quality}`
 
 function informeAnteriorValido(value: unknown): value is InformeAnterior {
@@ -66,8 +67,11 @@ function valida(value: unknown): value is Comprobacion {
 /** A completed check is user data, not a cache invalidated by browser/pipeline updates. */
 export class Aprobaciones {
   private volatile?: Comprobacion
-  persistent = true
-  constructor(private storage: () => Almacen = () => localStorage, private now = () => Date.now()) {}
+  get persistent() {
+    try { return !this.volatile && !this.storage().pendiente?.(claveComprobacion) }
+    catch { return false }
+  }
+  constructor(private storage: () => Almacen = () => datosPerfil, private now = () => Date.now()) {}
   read(): Comprobacion | undefined {
     if (this.volatile) return this.volatile
     try {
@@ -102,11 +106,20 @@ export class Aprobaciones {
   private write(check: Comprobacion) {
     try {
       this.storage().setItem(claveComprobacion, JSON.stringify(check))
-      this.volatile = undefined; this.persistent = true
+      this.volatile = undefined
       // Do not resurrect legacy approvals after the new user record is erased.
       for (const quality of perfiles) this.storage().removeItem(legacyKey(quality))
-    } catch { this.volatile = check; this.persistent = false }
+    } catch { this.volatile = check }
   }
 }
 
-export const aprobaciones = new Aprobaciones()
+export function normalizarPerfilAnterior(valores: Map<string,string>) {
+  const memoria = { getItem: (k: string) => valores.get(k) ?? null, setItem: (k: string, v: string) => { valores.set(k,v) },
+    removeItem: (k: string) => { valores.delete(k) } }
+  const comprobacion = new Aprobaciones(() => memoria).read()
+  for (const q of perfiles) valores.delete(legacyKey(q))
+  if (comprobacion) valores.set(claveComprobacion, JSON.stringify(comprobacion))
+  else valores.delete(claveComprobacion)
+  return valores
+}
+export const aprobaciones = new Aprobaciones(() => datosPerfil)

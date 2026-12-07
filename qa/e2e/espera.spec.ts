@@ -1,4 +1,4 @@
-import { expect, test } from './entorno'
+import { abrirRevision, expect, test } from './entorno'
 import { piezaInventario } from './inventario'
 import nivel from '../../src/data/espera.json' with { type: 'json' }
 import referencia from '../fixtures/espera.json' with { type: 'json' }
@@ -7,7 +7,7 @@ const anteriores = ['recta', 'curva', 'libro', 'taza', 'vuelta', 'bajada', 'subi
 
 test('espera: la campaña abre con las cuatro piezas del arranque en la bandeja y permite colocarlas', async ({ page }) => {
   await page.addInitScript(completados => window.tukiPrueba.sembrar({ completados, audio: false, movimiento: 'reducido' }), anteriores)
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.getByRole('button', { name: 'Jugar Esperá al puente', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Empujar', exact: true })).toBeEnabled()
   const armado = () => page.evaluate(() => window.tukiQA.estado().armado)
@@ -30,7 +30,7 @@ for (const [width, height] of [[1366, 768], [390, 844]]) for (const apariencia o
   test(`espera: recorrido y llegada visibles en ${width} × ${height}, ${apariencia}`, async ({ page }, info) => {
     await page.setViewportSize({ width, height })
     await page.addInitScript(apariencia => window.tukiPrueba.sembrar({ completados: [], audio: false, movimiento: 'reducido', apariencia }), apariencia)
-    await page.goto('./?revision')
+    await abrirRevision(page)
     await page.evaluate(() => window.tukiQA.cargar('espera'))
     await expect(page.getByRole('button', { name: 'Empujar', exact: true })).toBeEnabled()
     const puntos = nivel.objetos.filter(p => ['inicio', 'meta', 'mando', 'puente'].includes(p.id))
@@ -50,7 +50,7 @@ for (const [width, height] of [[1366, 768], [390, 844]]) for (const apariencia o
 
 test('espera: Copiar al taller abre el escenario completo con el puente conectado', async ({ page }) => {
   await page.addInitScript(completados => window.tukiPrueba.sembrar({ completados, audio: false, movimiento: 'reducido' }), [...anteriores, 'espera'])
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.evaluate(() => window.tukiQA.cargar('espera'))
   await page.getByRole('button', { name: 'Más acciones', exact: true }).click()
   await page.getByRole('button', { name: 'Copiar al taller', exact: true }).click()

@@ -1,3 +1,4 @@
+import { prepararPerfil } from './perfil.mjs'
 import { chromium } from 'playwright'
 import { mkdir,writeFile } from 'node:fs/promises'
 const folder='.qa-local/fotorealista';await mkdir(folder,{recursive:true})
@@ -6,7 +7,7 @@ try {
   const context=await browser.newContext({viewport:{width:2560,height:1440}}),page=await context.newPage(),errors=[]
   page.on('pageerror',e=>{errors.push(e.message);console.log(e.message)})
   page.on('console',m=>{if(m.type()==='error'){errors.push(m.text());console.log(m.text().slice(0,500))}})
-  await page.addInitScript(()=>{localStorage.setItem('tuki.v1.preferencias.audio','false');localStorage.setItem('tuki.v1.preferencias.movimiento','"completo"')})
+  await prepararPerfil(page, { movimiento: 'completo' })
   await page.goto(process.env.TUKI_BASE_URL??'http://127.0.0.1:4176/?revision');await page.waitForFunction(()=>!!window.tukiQA)
   await page.evaluate(()=>window.tukiQA.cargar('vuelta'))
   const before=await page.evaluate(()=>window.tukiQA.estado())

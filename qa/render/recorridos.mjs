@@ -1,3 +1,4 @@
+import { prepararPerfil } from './perfil.mjs'
 import { chromium,firefox } from 'playwright'
 import { writeFile } from 'node:fs/promises'
 const browser=process.env.TUKI_RENDER_BROWSER==='firefox'
@@ -7,7 +8,7 @@ const report={browser:browser.version(),scenes:[],errors:[]}
 try {
   const page=await browser.newPage({viewport:{width:1920,height:1080}})
   page.on('pageerror',e=>report.errors.push(e.message));page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text())})
-  await page.addInitScript(()=>{localStorage.setItem('tuki.v1.preferencias.audio','false');localStorage.setItem('tuki.v1.preferencias.movimiento','"reducido"')})
+  await prepararPerfil(page, { movimiento: 'reducido' })
   await page.goto(process.env.TUKI_BASE_URL??'http://127.0.0.1:4176/?revision');await page.waitForFunction(()=>!!window.tukiQA)
   await page.getByRole('button',{name:'Preferencias',exact:true}).click();await page.getByLabel('Perfil',{exact:true}).selectOption('equilibrada');await page.getByLabel('Visuales',{exact:true}).selectOption('fotorealista')
   await page.waitForFunction(()=>{const s=window.tukiQA.render.fotorealista();return s&&!s.busy&&(s.active||s.message)},null,{timeout:120000})

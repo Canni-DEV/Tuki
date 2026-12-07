@@ -1,3 +1,4 @@
+import { prepararPerfil } from './perfil.mjs'
 // Visual/UV regression: actual UI table formats, paired themes, unchanged WebGL canvas.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
@@ -12,11 +13,7 @@ try {
   page.on('pageerror', e => report.errors.push(e.message))
   page.on('console', m => { if (m.type() === 'error') report.errors.push(m.text()) })
   page.on('request', r => { if (r.url().includes('/fotorealista/recursos/nogal-')) report.requests.push(r.url()) })
-  await page.addInitScript(() => {
-    localStorage.setItem('tuki.v1.preferencias.audio', 'false')
-    localStorage.setItem('tuki.v1.preferencias.movimiento', '"reducido"')
-    localStorage.setItem('tuki.v1.campana.recta', 'true')
-  })
+  await prepararPerfil(page, { movimiento: 'reducido', completados: ['recta'] })
   await page.goto(process.env.TUKI_BASE_URL ?? 'http://127.0.0.1:4176/?revision')
   await page.waitForFunction(() => !!window.tukiQA)
   await page.getByRole('button', { name: 'Taller libre', exact: true }).click()

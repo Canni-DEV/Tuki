@@ -1,11 +1,11 @@
-import { test, expect, type Page } from './entorno'
+import { abrirRevision, test, expect, type Page } from './entorno'
 
 async function abrir(page: Page, montaje: string) {
   await page.addInitScript(() => window.tukiPrueba.sembrar({
     completados: ['recta', 'curva', 'libro', 'taza', 'taza-llave', 'vuelta', 'subibaja', 'puerta', 'puente', 'mate'],
     audio: false, movimiento: 'reducido',
   }))
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.evaluate(nombre => window.tukiQA.cargar(nombre), montaje)
 }
 

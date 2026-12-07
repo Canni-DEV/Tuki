@@ -1,3 +1,4 @@
+import { prepararPerfil } from './perfil.mjs'
 import { chromium } from 'playwright'
 import { writeFile } from 'node:fs/promises'
 const browser=await chromium.launch({executablePath:process.env.TUKI_CHROME??'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true,ignoreDefaultArgs:['--enable-unsafe-swiftshader']})
@@ -5,7 +6,7 @@ const report={errors:[]}
 try {
   const page=await browser.newPage({viewport:{width:1366,height:768}})
   page.on('pageerror',e=>report.errors.push(e.message))
-  await page.addInitScript(()=>{localStorage.setItem('tuki.v1.preferencias.audio','false');localStorage.setItem('tuki.v1.preferencias.movimiento','"reducido"')})
+  await prepararPerfil(page, { movimiento: 'reducido' })
   await page.goto(process.env.TUKI_BASE_URL??'http://127.0.0.1:4176/?revision');await page.waitForFunction(()=>!!window.tukiQA)
   await page.evaluate(()=>window.tukiQA.cargar('vuelta'))
   const before=await page.evaluate(()=>window.tukiQA.estado())

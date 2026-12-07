@@ -1,14 +1,14 @@
-import { expect, type Page } from './entorno'
+import { abrirRevision, expect, type Page } from './entorno'
 import { test } from './reloj-partida'
 import { idsNiveles, type Armado, type PiezaColocada } from '../../src/types'
 
 async function iniciar(page: Page) {
   await page.addInitScript(completados => {
-    if (!localStorage.getItem('tuki.v1.preferencias.audio')) window.tukiPrueba.sembrar({
+    if (!sessionStorage.getItem('tuki.qa.sembrado')) window.tukiPrueba.sembrar({
       completados, audio: false, movimiento: 'reducido',
     })
   }, idsNiveles.filter(id => id !== 'taller'))
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.getByRole('button', { name: 'Taller libre', exact: true }).click()
 }
 async function nueva(page: Page) {

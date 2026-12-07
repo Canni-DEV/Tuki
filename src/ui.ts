@@ -126,6 +126,7 @@ export function desafios(p: Preferencias, n: Nivel) {
     (p.completados.includes(n.id) ? ' · Completada' : '') + '</p>' : ''
   return encabezado('Desafíos', p) + '<section class="selector"><div class="eleccion"><h2>' +
     (n.varianteDe ? '' : nOrden(n) + ' · ') + html(n.nombre) + '</h2>' + detalle + jugar(n) + variante +
+    button('mis-soluciones', 'Mis soluciones') + button('historial', 'Historial general') +
     '</div><nav aria-label="Desafíos de campaña" class="atril">' + fichas + '</nav></section>'
 }
 

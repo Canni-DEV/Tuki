@@ -1,3 +1,4 @@
+import { prepararPerfil } from './perfil.mjs'
 import { chromium } from 'playwright'
 import { mkdir, writeFile } from 'node:fs/promises'
 const folder = '.qa-local/fotorealista'
@@ -5,7 +6,7 @@ await mkdir(folder, { recursive: true })
 const browser = await chromium.launch({ executablePath: process.env.TUKI_CHROME ?? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: true, ignoreDefaultArgs: ['--enable-unsafe-swiftshader'] })
 try {
   const page = await browser.newPage({ viewport: { width: 2560, height: 1440 } })
-  await page.addInitScript(() => { localStorage.setItem('tuki.v1.preferencias.audio', 'false'); localStorage.setItem('tuki.v1.preferencias.movimiento', '"reducido"') })
+  await prepararPerfil(page, { movimiento: 'reducido' })
   await page.goto(process.env.TUKI_BASE_URL ?? 'http://127.0.0.1:4176/?revision')
   const gpu = await page.evaluate(async () => {
     const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' })

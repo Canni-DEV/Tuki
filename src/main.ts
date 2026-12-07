@@ -11,7 +11,7 @@ import { fichaInventario, MenuInventario, type OpcionInventario } from './invent
 import { normalizarFavoritos } from './favoritos'
 import { activosDeMesa, anticiparMesa } from './precarga'
 import { anticiparModelo } from './modelos'
-import { aprobaciones, claveComprobacion, perfilRecomendado, perfiles } from './render/aprobacion'
+import { aprobaciones, normalizarPerfilAnterior, perfilRecomendado, perfiles } from './render/aprobacion'
 import { campana, variantes, nivelPorId } from './levels'
 type Editor = import('./editor').Editor
 import { alturasCompatibles } from './superficies-trazo'
@@ -19,7 +19,7 @@ import type { BodyPose, SimEvent } from './simulation'
 type Simulation = import('./simulation').Simulation
 import { Sonido } from './audio'
 import { consumirTiempo } from './reloj'
-import { acreditarVictoria, familias, leer, guardar, sincronizar, prefijo, disponible, type Victoria } from './progreso'
+import { acreditarVictoria, familias, leer, guardar, sincronizar, disponible, type Victoria } from './progreso'
 import { precargarRespuestas } from './musica'
 import {
   gruposBandeja, limitePiezasTaller,
@@ -40,7 +40,11 @@ import { almacen, type Registro } from './almacen'
 import { mostrarGuardados } from './estado-guardado'
 import { GuardadoCreaciones } from './guardado-creaciones'
 import { vistaBiblioteca } from './vista-biblioteca'
-import { BibliotecaDesafios, type DesafioGuardado } from './biblioteca-desafios'
+import { datosPerfil, claveMovimiento } from './datos-perfil'
+import { claveApariencia } from './claves'
+import { archivarVictoria, origenVictoria, guardarBorrador, borradoresCampana, idBorrador, type Solucion, type BorradorCampana, type EventoFisico } from './soluciones'
+import { abrirVisor, mostrarHistorial } from './vista-soluciones'
+import { BibliotecaDesafios, claveVictoria, type DesafioGuardado } from './biblioteca-desafios'
 import type { DocumentoDesafio } from './desafios'
 import { certificarEnWorker } from './certificacion'
 import { descargarDocumento } from './descargas'
@@ -110,6 +114,10 @@ document.addEventListener('keydown', activarAudio)
 const editores = new Map<IdNivel, Editor>()
 const params = new URLSearchParams(location.search)
 const modoQA = params.has('revision')
+const modoRevision = params.has('miSolucion') || params.has('solucionAutor')
+let armadoRevision: Armado | undefined
+let eventosSolucion: EventoFisico[] | undefined
+const sesionesCampana = new WeakMap<Editor, { id: string; revision: number; ultimo: Armado }>()
 type Fase = 'seleccion' | 'edicion' | 'prueba' | 'resultado'
 let fase: Fase = 'seleccion',
   nivel: Nivel,
@@ -150,7 +158,7 @@ const biblioteca = new Biblioteca()
 const retos = new BibliotecaDesafios()
 let jugandoDesafio: DesafioGuardado | undefined, autorDesafio: DesafioGuardado | undefined
 let creacion: Creacion | undefined
-const soloLectura = () => !!creacion && faltantes(creacion.mesa, preferencias.completados).length > 0
+const soloLectura = () => modoRevision || !!creacion && faltantes(creacion.mesa, preferencias.completados).length > 0
 let gesto: Gesto | null = null,
   avisador: ReturnType<typeof setTimeout> | undefined
 let eventos: SimEvent[] = [],
@@ -405,6 +413,19 @@ function indicador(x?: number, y?: number) {
 const guardados = mostrarGuardados()
 const guardadoCreaciones = new GuardadoCreaciones(biblioteca, retos, guardados)
 function autoguardar() {
+  if (modoRevision) return
+  const sesion = sesionesCampana.get(editor)
+  if (sesion && contextoDe(nivel) === 'campana') {
+    const armado = editor.armado
+    if (sesion.ultimo === armado) return
+    sesion.ultimo = armado
+    guardados.agregar(sesion, async () => {
+      const nuevo = await guardarBorrador(sesion.id, sesion.revision, armado)
+      if (nuevo.id !== sesion.id) aviso('Se conservó este armado como intento recuperado.')
+      sesion.id = nuevo.id; sesion.revision = nuevo.revisionGuardado
+    }, () => descargarDocumento(armado, armado.nivel, '.json'))
+    return
+  }
   guardadoCreaciones.edicion({ editor, autor: autorDesafio, mesa: creacion, jugador: jugandoDesafio,
     soloLectura: soloLectura(), actualizarSolucion, mesaDeAutor,
     confirmado: recuperada => {
@@ -580,6 +601,9 @@ function exportarMesa(entry = creacion) {
   descargarDocumento(entry.mesa, entry.mesa.nombre, '.tuki.json')
 }
 function cabecera() {
+  if (modoRevision) return '<header class="game-head"><h1>' + html(nivel.nombre) + '</h1><div class="cam-controls">' +
+    iconButton('desplazar-vista', 'Desplazar vista', 'desplazar') + iconButton('superior', 'Vista superior', 'planta') +
+    iconButton('encuadrar', 'Ver mesa', 'mesa') + '</div></header>'
   const indice = contextoDe(nivel) !== 'campana' || nivel.varianteDe ? '' : '<span class="numero">' + nOrden(nivel) + ' · </span>'
   return '<header class="game-head"><div class="game-id">' +
     iconButton(autorDesafio ? 'volver-autor' : contextoDe(nivel) !== 'campana' ? 'biblioteca' : 'selector',
@@ -610,7 +634,10 @@ async function entrarEnPartida(n: Nivel, interno: boolean) {
   if (local !== token) return
   fase = 'edicion'
   nivel = n
-  if (contextoDe(n) === 'desafio' && jugandoDesafio) {
+  if (modoRevision && armadoRevision) {
+    editor = new Editor(n)
+    editor.cargar(armadoRevision)
+  } else if (contextoDe(n) === 'desafio' && jugandoDesafio) {
     editor = new Editor(n)
     if (jugandoDesafio.intento) { try { editor.cargar(jugandoDesafio.intento) } catch { aviso('El intento guardado necesita empezar de nuevo.') } }
     guardadoCreaciones.comenzar(editor)
@@ -620,8 +647,27 @@ async function entrarEnPartida(n: Nivel, interno: boolean) {
     guardadoCreaciones.comenzar(editor)
   } else {
     creacion = undefined
-    editor = editores.get(n.id) ?? new Editor(n)
-    editores.set(n.id, editor)
+    let activo = editores.get(n.id)
+    let opciones: BorradorCampana[] = []
+    try { opciones = await borradoresCampana(n) } catch { /* Unsaved session edits remain available. */ }
+    if (local !== token) return
+    const elegido = opciones.length > 1 ? await elegirBorrador(opciones, n) : opciones[0]
+    if (local !== token) return
+    const actual = activo && sesionesCampana.get(activo)
+    if (!activo || elegido && (elegido.id !== actual?.id || elegido.revisionGuardado !== actual.revision) && !guardados.pendiente) {
+      activo = new Editor(n)
+      let id = elegido?.id ?? idBorrador(n), revision = elegido?.revisionGuardado ?? 0
+      if (elegido) {
+        try { activo.cargar(elegido.armado) }
+        catch {
+          aviso('El intento guardado no se pudo abrir. Los cambios se guardarán en otro armado.')
+          id = crypto.randomUUID(); revision = 0
+        }
+      }
+      sesionesCampana.set(activo, { id, revision, ultimo: activo.armado })
+      editores.set(n.id, activo)
+    }
+    editor = activo
   }
   document.title = n.nombre + ' · Tuki'
   if (contextoDe(n) === 'campana') nivelElegido = n
@@ -640,6 +686,21 @@ async function entrarEnPartida(n: Nivel, interno: boolean) {
   bandeja()
   redibujar()
   if (controlesRapidos() && !dialog.open) focoMesa()
+}
+function elegirBorrador(opciones: BorradorCampana[], n: Nivel): Promise<BorradorCampana> {
+  return new Promise(resolve => {
+    const principal = opciones.find(b => b.id === idBorrador(n)) ?? opciones[0]
+    let elegido = principal
+    dialog.innerHTML = '<h2>Continuar intento</h2><p>Hay armados guardados desde distintas pestañas.</p>'
+    for (const b of opciones) {
+      const boton = document.createElement('button')
+      boton.textContent = (b === principal ? 'Intento principal' : 'Intento recuperado') + ' · ' + b.armado.piezas.length +
+        ' piezas · ' + new Date(b.fecha).toLocaleString('es-AR')
+      boton.onclick = () => { elegido = b; dialog.close() }; dialog.append(boton)
+    }
+    dialog.addEventListener('close', () => resolve(elegido), { once: true })
+    dialog.showModal()
+  })
 }
 function controlesRapidos() {
   return destino === 'partida'
@@ -716,6 +777,7 @@ function duplicar() {
   aviso('Elegí dónde colocar la copia.')
 }
 function accionEspacio() {
+  if (modoRevision) return fase === 'resultado' ? 'repetir' : fase === 'edicion' ? 'empujar' : 'editar'
   if (fase === 'edicion') return 'empujar'
   const siguiente = contextoDe(nivel) === 'campana' && campana.find(n => n.requiere === nivel.id)
   if (fase === 'resultado' && victoria && siguiente) return 'jugar-' + siguiente.id
@@ -829,6 +891,14 @@ function accionPartida(accion: string) {
 function bandeja() {
   const el = document.querySelector<HTMLElement>('#bandeja')
   if (!el) return
+  if (modoRevision) {
+    const accion = accionEspacio()
+    el.innerHTML = '<div class="test-state"><h2>' + (fase === 'resultado' ? (sim?.result === 'victoria' ? 'Meta alcanzada' : 'Cadena detenida') :
+      fase === 'prueba' ? 'Prueba en curso' : 'Solución · Solo lectura') + '</h2></div>' +
+      button(accion, accion === 'repetir' ? 'Repetir' : accion === 'editar' ? 'Detener' : 'Empujar', '', 'push primary')
+    el.querySelector('button')!.disabled = !cargado
+    return
+  }
   const rapido = controlesRapidos()
   const focoAccion = el.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.action : undefined
   el.classList.toggle('quick-tray', rapido)
@@ -1261,6 +1331,8 @@ function probar(repeticion = false) {
   fps = []
   duracion = 0
   eventos = []
+  const archivable = contextoDe(nivel) === 'campana' || jugandoDesafio?.documento.estado === 'certificado' && !autorDesafio
+  eventosSolucion = !modoRevision && archivable && nivel.ordenFisico === 'id' ? [] : undefined
   bandeja()
   redibujar(ahora)
 }
@@ -1286,7 +1358,7 @@ function mostrarEstadoVisual() {
   const recommended=check?.version===2 && perfilRecomendado(check.profiles)
   const busy=!!state?.busy||preparandoInicioCalidad
   const status=dialog.querySelector<HTMLElement>('#pref-visuales-estado')
-  if(status)status.textContent=state?.message||mensajeVisual||(check?'La comprobación está guardada.':'Calidad requiere una única comprobación de Alta y Equilibrada.')
+  if(status)status.textContent=state?.message||mensajeVisual||(check ? (aprobaciones.persistent ? 'La comprobación está guardada.' : 'La comprobación está pendiente de guardado.') : 'Calidad requiere una única comprobación de Alta y Equilibrada.')
   const badge=dialog.querySelector<HTMLElement>('#pref-visuales-aprobacion')
   if(badge){
     badge.hidden=!check
@@ -1461,10 +1533,21 @@ async function accionClick(ev: MouseEvent) {
   clickDeInicio = undefined
   // Assistive technology can activate a button without a preceding pointer or key event.
   sonido.iniciar()
+  if (b.closest('dialog.historial')) return
   const tool = b.dataset.tool as TipoColocable | undefined,
     a = b.dataset.action
   if (tool || b.dataset.level || (a && !['audio', 'empujar', 'repetir', 'retirar', 'retirar-todas', 'deshacer', 'superior', 'encuadrar'].includes(a)))
     sonido.interfaz('navegar')
+  if (a === 'historial') { void mostrarHistorial(); return }
+  if (a === 'mis-soluciones') {
+    const origen = jugandoDesafio && destino === 'partida' ? 'taller/' + jugandoDesafio.documento.id : 'campana/' + nivelElegido.id
+    void mostrarHistorial(origen); return
+  }
+  if (a?.startsWith('historial-reto-')) {
+    const entry = await retos.cargar(a.slice('historial-reto-'.length))
+    if (solicitudAccion === token) void mostrarHistorial('taller/' + entry.documento.id)
+    return
+  }
   if (b.dataset.level) {
     const n = nivelPorId(b.dataset.level as IdNivel)
     if (!libre(n)) { aviso('Completá ' + nivelPorId(n.requiere!).nombre + '.'); return }
@@ -1489,7 +1572,7 @@ async function accionClick(ev: MouseEvent) {
     if (match[1] === 'jugar' && entry.documento.estado === 'certificado') void abrirReto(entry)
     if (match[1] === 'autor' && entry.propio) mostrarAutor(entry)
     if (match[1] === 'solucion' && retos.resuelto(entry.documento)) {
-      void abrirReto({...entry,intento:armadoSolucion(entry.documento)})
+      abrirVisor(entry.id, 'Solución del autor', true)
     }
 
     return
@@ -1561,7 +1644,8 @@ async function accionClick(ev: MouseEvent) {
       const entry = biblioteca.mesas.get(mesaElegida ?? '')
       let opciones = ''
       if (a === 'opciones-edicion') {
-        opciones = button('retirar-todas', 'Retirar todas') + (creacion ? button('exportar', 'Exportar mesa') +
+        opciones = (contextoDe(nivel) === 'campana' || jugandoDesafio && !autorDesafio ? button('mis-soluciones', 'Mis soluciones') : '') +
+          button('retirar-todas', 'Retirar todas') + (creacion ? button('exportar', 'Exportar mesa') +
           button(autorDesafio ? 'volver-autor' : 'crear-desafio', autorDesafio ? 'Configurar desafío' : 'Crear desafío') : '') +
           (contextoDe(nivel) === 'campana' && preferencias.completados.includes(nivel.id) ? button('copiar-campana','Copiar al taller') : '')
       } else if (entry) {
@@ -1621,7 +1705,7 @@ async function accionClick(ev: MouseEvent) {
 }
 document.addEventListener('keydown', (ev) => {
   if(pausaVisual){if(ev.key==='Escape'&&!dialog.open&&!ev.repeat){ev.preventDefault();void elegirVisuales('actual')}return}
-  if (dialog.open || menuInventario.bloqueaMesa || !cargado || ev.isComposing || ev.defaultPrevented) return
+  if (document.querySelector('dialog[open]') || menuInventario.bloqueaMesa || !cargado || ev.isComposing || ev.defaultPrevented) return
   const target = ev.target as HTMLElement
   if (target.closest('input, textarea, select, [contenteditable]:not([contenteditable=false])')) return
   const key = ev.key.toLowerCase()
@@ -1730,6 +1814,8 @@ function actualizarFotograma(t: number) {
       antes = ahora
       for (const e of intento.step()) {
         if (modoQA) eventos.push(e)
+        if (eventosSolucion && !victoria)
+          eventosSolucion.push({ tipo: e.tipo, a: e.a, b: e.b, paso: e.paso })
         sonido.evento(e, paneo)
         if (e.tipo === 'senal-ignorada') aviso('Señal anticipada: el dispositivo todavía no estaba cargado.')
         if (e.tipo === 'bloqueo') aviso(e.materialA === 'elevador' ? 'Elevador detenido: revisá el lastre y los obstáculos.' : 'La salida del dispositivo está bloqueada.')
@@ -1742,15 +1828,22 @@ function actualizarFotograma(t: number) {
         }
         if (e.tipo === 'victoria') {
           cayoMeta = true
+          if (modoRevision) continue
           victoria = acreditarVictoria(nivel, preferencias)
-          if (jugandoDesafio && !autorDesafio && jugandoDesafio.documento.estado === 'certificado') {
-            victoria.primera = !retos.resuelto(jugandoDesafio.documento)
-            void retos.completar(jugandoDesafio.documento).catch(error => aviso(error.message))
+          const reto = jugandoDesafio && !autorDesafio && jugandoDesafio.documento.estado === 'certificado' ? jugandoDesafio.documento : undefined
+          if (reto) {
+            victoria.primera = !retos.resuelto(reto)
+            retos.completados.add(claveVictoria(reto))
+          }
+          if (ultimo && (contextoDe(nivel) === 'campana' || reto)) {
+            const escenario = nivel, armado = ultimo, fecha = Date.now(), registro = eventosSolucion ?? []
+            const origen = origenVictoria(escenario, reto && claveVictoria(reto))
+            guardados.agregar({}, () => archivarVictoria(escenario, origen, armado, registro, fecha),
+              () => descargarDocumento({ escenario, armado }, escenario.nombre, '.json'))
           }
           sonido.victoria(victoria.primera)
           mesa!.iniciarReflejo(t, victoria.primera)
           document.querySelector('#bandeja .test-state h2')!.textContent = 'Meta alcanzada'
-          if (victoria.primera && !victoria.taller) persistir()
         }
       }
       ahora = intento.poses()
@@ -1784,8 +1877,37 @@ const controlesCamara = conectarCamara(canvas,
 new MutationObserver(() => { if (dialog.open) controlesCamara.cancelar() })
   .observe(dialog, { attributes: true, attributeFilter: ['open'] })
 conectarEdicion(canvas)
-void inicio()
+await datosPerfil.iniciar(guardados, normalizarPerfilAnterior)
+sincronizar(preferencias)
+apariencia(); movimiento(); sonido.actualizar()
+if (modoRevision) void iniciarRevision().catch(error => {
+  interfaz.textContent = 'No se pudo abrir la solución. ' + (error as Error).message
+})
+else void inicio()
 requestAnimationFrame(fotograma)
+async function iniciarRevision() {
+  let n: Nivel
+  const autor = params.get('solucionAutor')
+  if (autor) {
+    await cargarRuntime(); await retos.abrir()
+    const entry = await retos.cargar(autor)
+    if (!retos.resuelto(entry.documento)) throw new Error('El desafío todavía no está resuelto.')
+    n = nivelDesafio(entry.documento); armadoRevision = armadoSolucion(entry.documento)
+  } else {
+    const s = await almacen.leer<Solucion>('soluciones', params.get('miSolucion')!)
+    if (!s) throw new Error('La solución ya no está guardada.')
+    const escenario = await almacen.leer<Nivel>('escenarios', s.escenario)
+    if (!escenario) throw new Error('No se encontró el escenario archivado.')
+    n = escenario; armadoRevision = s.armado
+    if (n.perfilFisico !== perfil.id) {
+      interfaz.innerHTML = '<h1>' + html(s.nombre) + '</h1><p>El perfil físico ' + html(n.perfilFisico) +
+        ' es incompatible con esta versión. Podés consultar el armado.</p><pre></pre>'
+      interfaz.querySelector('pre')!.textContent = JSON.stringify(s.armado, null, 2)
+      return
+    }
+  }
+  await abrir(n, true)
+}
 async function cargarFixture(nombre: string, rota = false, retirar?: string) {
   await cargarRuntime()
   const armado = await (await import('./revision')).fixture(nombre)
@@ -1890,16 +2012,23 @@ let actualizarBiblioteca: ReturnType<typeof setTimeout> | undefined
 function bibliotecaCambio() {
   clearTimeout(actualizarBiblioteca)
   actualizarBiblioteca = setTimeout(() => {
-    if (destino === 'biblioteca' && !creacion && !jugandoDesafio && !dialog.open && !guardados.pendiente && !importandoArchivo && !copiandoMesa) void verBiblioteca()
+    if (destino === 'biblioteca' && !creacion && !jugandoDesafio && !document.querySelector('dialog[open]') && !guardados.pendiente && !importandoArchivo && !copiandoMesa) void verBiblioteca()
   }, 0)
 }
 almacen.addEventListener('cambio', bibliotecaCambio)
 dialog.addEventListener('close', bibliotecaCambio)
+almacen.addEventListener('perfil', () => void datosPerfil.actualizar().then(aplicarPerfil).catch(() => {}))
 window.addEventListener('storage', ev => {
-  if(ev.key===claveComprobacion||ev.key?.startsWith('tuki.render.aprobacion.')){mostrarEstadoVisual();return}
-  if (ev.key!==null&&!ev.key.startsWith(prefijo)) return
+  if (ev.key === null || ev.key === claveApariencia || ev.key === claveMovimiento) aplicarPerfil()
+})
+function aplicarPerfil() {
+  const anterior = JSON.stringify(preferencias)
   const oldVisuales=preferencias.visuales,oldCalidad=preferencias.calidadFotorealista
-  sincronizar(preferencias); apariencia(); movimiento(); sonido.actualizar()
+  sincronizar(preferencias)
+  mostrarEstadoVisual()
+  // A local commit acknowledges the current snapshot. Keep focused controls in the DOM.
+  if (JSON.stringify(preferencias) === anterior) return
+  apariencia(); movimiento(); sonido.actualizar()
   espacio?.cambiarProyeccion(preferencias.proyeccionCamara)
   const selectorCamara = dialog.querySelector<HTMLSelectElement>('#pref-camara')
   if (selectorCamara) selectorCamara.value = preferencias.proyeccionCamara
@@ -1909,7 +2038,7 @@ window.addEventListener('storage', ev => {
   else if (destino === 'inicio') pantalla('inicio', portada(preferencias))
   else if (destino === 'desafios') pantalla('desafios', desafios(preferencias, nivelElegido))
   else bibliotecaCambio()
-})
+}
 
 canvas.addEventListener('webglcontextlost', () => {
   ultimaMarca = 0; sonido.visible(false); mesa?.reflejoVisible(false, performance.now())

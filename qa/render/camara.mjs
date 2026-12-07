@@ -1,3 +1,4 @@
+import { prepararPerfil } from './perfil.mjs'
 import assert from 'node:assert/strict'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { chromium } from 'playwright'
@@ -14,14 +15,7 @@ try {
     approval=JSON.parse(await readFile(process.env.TUKI_APPROVAL_INPUT,'utf8')).checks[0].check
     report.approvalSource=process.env.TUKI_APPROVAL_INPUT
   }
-  await context.addInitScript(check=>{
-    if(!sessionStorage.getItem('camera-test-started')) {
-      localStorage.setItem('tuki.v1.preferencias.audio','false')
-      localStorage.setItem('tuki.v1.preferencias.movimiento','"completo"')
-      if(check)localStorage.setItem('tuki.render.comprobacion',JSON.stringify(check))
-      sessionStorage.setItem('camera-test-started','true')
-    }
-  },approval)
+  await prepararPerfil(context, { movimiento: 'completo', comprobacion: approval })
   const page=await context.newPage()
   page.on('pageerror',e=>report.errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text())})

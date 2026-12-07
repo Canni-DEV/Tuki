@@ -1,3 +1,4 @@
+import { datosPerfil } from './datos-perfil'
 import { niveles } from './levels'
 import { permiteTipo } from './desbloqueos'
 import { tipos, type IdNivel, type Nivel, type TipoColocable } from './types'
@@ -20,6 +21,7 @@ export interface Preferencias {
 }
 import { prefijo } from './claves'
 export { prefijo } from './claves'
+const accesoPerfil = () => datosPerfil
 const instantaneas = new WeakMap<Preferencias, Map<string, string>>()
 const campos = (p: Preferencias) => new Map<string, string>([
   ['audio', JSON.stringify(p.audio)], ['movimiento', JSON.stringify(p.movimiento)], ['apariencia', JSON.stringify(p.apariencia)],
@@ -28,7 +30,7 @@ const campos = (p: Preferencias) => new Map<string, string>([
   ...familias.map(f => ['volumen.' + f, JSON.stringify(p.volumenes[f])] as [string, string]),
   ...normalizarFavoritos(p.favoritosTaller).map((t, i) => ['favorito.' + i, JSON.stringify(t)] as [string, string]),
 ])
-export function leer(storage: () => Pick<Storage, 'getItem' | 'setItem'> = () => localStorage): Preferencias {
+export function leer(storage: () => Pick<Storage, 'getItem' | 'setItem'> = accesoPerfil): Preferencias {
   const inicial: Preferencias = { version: 1, completados: [], audio: true, movimiento: 'sistema', apariencia: 'claro', visuales:'actual', calidadFotorealista:'alta', proyeccionCamara:'ortografica', volumenes: { ...mezclaInicial }, favoritosTaller: normalizarFavoritos(undefined) }
   const valor = (campo: string): unknown => {
     try { return JSON.parse(storage().getItem(prefijo + 'preferencias.' + campo) ?? 'null') } catch { return null }
@@ -56,21 +58,21 @@ export function leer(storage: () => Pick<Storage, 'getItem' | 'setItem'> = () =>
   return inicial
 }
 /** Only fields edited since this snapshot was read are written. Victories are independent, monotonic keys. */
-export function guardar(p: Preferencias, storage: () => Pick<Storage, 'setItem'> = () => localStorage) {
+export function guardar(p: Preferencias, storage: () => Pick<Storage, 'setItem'> = accesoPerfil, incluirVictorias = storage !== accesoPerfil) {
   const anteriores = instantaneas.get(p) ?? new Map<string, string>(), actuales = campos(p)
   try {
     for (const [campo, valor] of actuales) if (anteriores.get(campo) !== valor) {
       storage().setItem(prefijo + 'preferencias.' + campo, valor)
       anteriores.set(campo, valor)
     }
-    for (const id of p.completados) storage().setItem(prefijo + 'campana.' + id, 'true')
+    if (incluirVictorias) for (const id of p.completados) storage().setItem(prefijo + 'campana.' + id, 'true')
     instantaneas.set(p, anteriores)
     return true
   } catch { instantaneas.set(p, anteriores); return false }
 }
-export function sincronizar(p: Preferencias) {
+export function sincronizar(p: Preferencias, storage?: Parameters<typeof leer>[0]) {
   const anterior = instantaneas.get(p) ?? new Map<string, string>(), actual = campos(p)
-  const remoto = leer(), baseRemota = campos(remoto), cambios = [...actual].filter(([k, v]) => anterior.get(k) !== v)
+  const remoto = leer(storage), baseRemota = campos(remoto), cambios = [...actual].filter(([k, v]) => anterior.get(k) !== v)
   // Keep unsaved local edits; importing remote changes must never mark them saved.
   const respaldo = structuredClone(p)
   Object.assign(p, remoto, { completados: [...new Set([...remoto.completados, ...p.completados])] })

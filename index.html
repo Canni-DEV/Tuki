@@ -8,6 +8,8 @@
     // Resolve the saved appearance before CSS, fonts and the 3D scene arrive.
     try {
       const apariencia = JSON.parse(localStorage.getItem('__TUKI_APARIENCIA__') || 'null');
+      const movimiento = JSON.parse(localStorage.getItem('tuki.v1.preferencias.movimiento') || 'null');
+      document.documentElement.dataset.reducido = String(movimiento === 'reducido' || (movimiento !== 'completo' && matchMedia('(prefers-reduced-motion: reduce)').matches));
       const oscuro = apariencia === 'oscuro' || (apariencia === 'sistema' && matchMedia('(prefers-color-scheme: dark)').matches);
       document.documentElement.dataset.apariencia = oscuro ? 'oscuro' : 'claro';
       if (oscuro) document.querySelector('meta[name="theme-color"]').content = '#111d1b';

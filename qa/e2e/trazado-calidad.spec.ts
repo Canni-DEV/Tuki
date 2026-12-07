@@ -1,11 +1,11 @@
-import { expect, test } from './entorno'
+import { abrirRevision, expect, test } from './entorno'
 
 test('Calidad con GPU real: la referencia inicial y la fila se ven en ambos temas', async ({ page, browserName }, info) => {
   test.skip(process.env.TUKI_PERF !== '1' || browserName !== 'chromium', 'Requiere Chromium con GPU real y WebGPU: TUKI_PERF=1.')
   const errores: string[] = []
   page.on('pageerror', e => errores.push(e.message))
   await page.addInitScript(() => window.tukiPrueba.sembrar({ audio: false, movimiento: 'reducido' }))
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.getByRole('button', { name: 'Jugar La recta' }).click()
   await expect(page.getByRole('button', { name: 'Empujar', exact: true })).toBeEnabled()
   await page.getByRole('button', { name: 'Preferencias', exact: true }).click()

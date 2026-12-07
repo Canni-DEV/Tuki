@@ -561,3 +561,10 @@ dialog.author-dialog { width: min(680px, calc(100vw - 32px)); max-width: none; }
 #pref-visuales-opciones { margin-top: 12px; }
 #pref-visuales-opciones summary { cursor: pointer; }
 #pref-visuales-opciones button { margin-top: 10px; }
+
+dialog.historial { width: min(34rem, 90vw); max-height: 86dvh; overflow: auto; }
+.historial article { border-top: 1px solid currentColor; padding: .75rem 0; }
+.historial article button { margin: .2rem; }
+.historial.visor { width: 96vw; max-width: none; height: 92dvh; max-height: none; padding: .6rem; }
+.historial.visor[open] { display: flex; flex-direction: column; align-items: flex-start; }
+.historial iframe { flex: 1; width: 100%; min-height: 0; border: 0; }

@@ -1,3 +1,4 @@
+import { prepararPerfil } from './perfil.mjs'
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -18,10 +19,7 @@ try {
     const context=await browser.newContext({viewport:{width:1280,height:800},deviceScaleFactor:1})
     const page=await context.newPage()
     page.on('pageerror',e=>report.errors.push(e.message))
-    await page.addInitScript(()=>{
-      localStorage.setItem('tuki.v1.preferencias.audio','false')
-      localStorage.setItem('tuki.v1.preferencias.movimiento','"reducido"')
-    })
+    await prepararPerfil(page, { movimiento: 'reducido' })
     await page.goto(url);await page.waitForFunction(()=>!!window.tukiQA)
     await page.evaluate(level=>window.tukiQA.cargar(level),level)
     await page.getByRole('button',{name:'Preferencias',exact:true}).click()

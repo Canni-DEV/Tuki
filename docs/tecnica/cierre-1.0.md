@@ -4,7 +4,7 @@ La versión definitiva conserva la campaña, los controles, los modelos y el per
 
 ## Documentos y guardado
 
-Las mesas y desafíos llevan `esquema: "tuki"`, `tipo` y `version: 1`. El formato de mesa y el orden físico son explícitos. Se rechazan formatos anteriores; no existen migraciones ni lectura de sus claves. La base definitiva es `tuki.v1`. Las preferencias y victorias de campaña usan claves independientes bajo `tuki.v1.`. Los espacios antiguos no se consultan ni se borran automáticamente.
+Las mesas y desafíos llevan `esquema: "tuki"`, `tipo` y `version: 1`. El formato de mesa y el orden físico son explícitos. Los importadores aceptan documentos Tuki 1. La base `tuki.v1` usa la versión 2 de IndexedDB y conserva documentos, intentos y victorias de la versión 1. Migra las claves del perfil de Tuki 1 y la comprobación gráfica. Apariencia y movimiento siguen en localStorage para el primer cuadro. Los espacios antiguos no se consultan ni se borran automáticamente.
 
 `almacen.ts` realiza transacciones de IndexedDB y confirma únicamente al completarse. Documento e índice se escriben juntos. Una escritura con revisión vencida crea una copia recuperada y deja intacto el original. Las escrituras siguientes de esa sesión continúan sobre la copia. Borrar exige la revisión mostrada al confirmar.
 

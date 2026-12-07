@@ -1,11 +1,11 @@
-import {test,expect,type Page} from './entorno'
+import {abrirRevision,test,expect,type Page} from './entorno'
 import {trazoLaberinto} from '../laberinto'
 
 async function abrir(page:Page) {
-  await page.addInitScript(()=>{if(location.protocol==='http:'&&!localStorage.getItem('tuki.v1.preferencias.audio'))window.tukiPrueba.sembrar({
+  await page.addInitScript(()=>{if(location.protocol==='http:'&&!sessionStorage.getItem('tuki.qa.sembrado'))window.tukiPrueba.sembrar({
     completados:['recta','curva'],audio:false,movimiento:'reducido',apariencia:'claro',
   })})
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.getByRole('button',{name:'Desafíos',exact:true}).click()
   await page.locator('[data-level=curva]').click()
   await page.getByRole('button',{name:'El laberinto',exact:true}).click()

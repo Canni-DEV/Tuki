@@ -1,3 +1,4 @@
+import { prepararPerfil } from './perfil.mjs'
 // Observe the actual game instance at the solver boundary in Vite's module graph.
 // The hook is installed in the test page after qualification and restored in finally.
 import assert from 'node:assert/strict'
@@ -22,7 +23,7 @@ try {
     const downloads=[],errors=[]
     page.on('request',r=>{if(r.url().includes('/fotorealista/'))downloads.push(r.url())})
     page.on('pageerror',e=>errors.push(e.message))
-    await page.addInitScript(()=>{localStorage.setItem('tuki.v1.preferencias.audio','false');localStorage.setItem('tuki.v1.preferencias.movimiento','"reducido"')})
+    await prepararPerfil(page, { movimiento: 'reducido' })
     await page.goto(url);await page.waitForFunction(()=>!!window.tukiQA)
     await page.evaluate(()=>window.tukiQA.cargar('recta'))
     if(mode==='fotorealista') {

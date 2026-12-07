@@ -1,3 +1,4 @@
+import { prepararPerfil } from './perfil.mjs'
 // Real camera gestures, production contact pass, identical poses and no renderer overlap.
 import { chromium } from 'playwright'
 import { mkdir,writeFile } from 'node:fs/promises'
@@ -9,7 +10,7 @@ try {
   const page=await browser.newPage({viewport:{width:1600,height:1000}})
   page.on('pageerror',e=>report.errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text())})
-  await page.addInitScript(()=>{localStorage.setItem('tuki.v1.preferencias.audio','false');localStorage.setItem('tuki.v1.preferencias.movimiento','"reducido"')})
+  await prepararPerfil(page, { movimiento: 'reducido' })
   await page.goto(process.env.TUKI_BASE_URL??'http://127.0.0.1:4176/?revision');await page.waitForFunction(()=>!!window.tukiQA)
   const angle=async(az,el)=>{
     const v=await page.evaluate(()=>window.tukiQA.estado().vista)

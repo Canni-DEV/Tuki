@@ -1,12 +1,12 @@
-import { test, expect, type Page } from './entorno'
+import { abrirRevision, test, expect, type Page } from './entorno'
 import { readFile } from 'node:fs/promises'
 
 async function preparar(page: Page, completados: string[]) {
   await page.addInitScript(ids => {
-    if (!localStorage.getItem('tuki.v1.preferencias.audio'))
+    if (!sessionStorage.getItem('tuki.qa.sembrado'))
       window.tukiPrueba.sembrar({completados:ids,audio:false,movimiento:'reducido'})
   },completados)
-  await page.goto('./?revision')
+  await abrirRevision(page)
 }
 const anteriores = ['recta','curva','libro','taza','vuelta','bajada','subibaja','salto','recepcion','puerta','disparo','puente','espera','saltos','contrapeso']
 
@@ -113,8 +113,10 @@ test('el Taller conserva el orden en el formato definitivo y respeta el desbloqu
   const guardada = JSON.parse(await readFile(archivo,'utf8'))
   expect(guardada.version).toBe(1)
   expect(guardada.secuencias).toEqual([{receptor:'salida',mandos:['derecha','izquierda']}])
-  await page.evaluate(() => {
-    localStorage.removeItem('tuki.v1.campana.mate')
+  await page.evaluate(async () => {
+    await window.tukiRevision.almacen.transaccion(['perfil'],'readwrite', tx => {
+      tx.objectStore('perfil').delete('tuki.v1.campana.mate'); return () => undefined
+    })
   })
   await page.reload()
   await page.getByRole('button',{name:'Taller libre'}).click()

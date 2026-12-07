@@ -1,3 +1,4 @@
+import { prepararPerfil } from './perfil.mjs'
 import assert from 'node:assert/strict'
 import {mkdir,readFile,writeFile} from 'node:fs/promises'
 import {chromium} from 'playwright'
@@ -12,12 +13,7 @@ try {
   page.on('pageerror',e=>report.errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text())})
   const approval=JSON.parse(await readFile(process.env.TUKI_APPROVAL_INPUT??'.qa-local/fotorealista/calidad-inicio/informe.json','utf8')).checks[0].check
-  await page.addInitScript(check=>{
-    if(!sessionStorage.getItem('fondo-qa')) {
-      localStorage.setItem('tuki.v1.preferencias.audio','false');localStorage.setItem('tuki.v1.preferencias.movimiento','"reducido"')
-      localStorage.setItem('tuki.render.comprobacion',JSON.stringify(check));sessionStorage.setItem('fondo-qa','1')
-    }
-  },approval)
+  await prepararPerfil(page, { movimiento: 'reducido', comprobacion: approval })
   const state=()=>page.evaluate(()=>window.tukiQA.estado())
   const frame=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
   const open=async()=>{if(!await page.getByLabel('Cámara',{exact:true}).isVisible())await page.getByRole('button',{name:'Preferencias',exact:true}).click()}

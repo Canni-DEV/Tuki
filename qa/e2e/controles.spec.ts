@@ -1,4 +1,4 @@
-import { expect, type Page } from './entorno'
+import { abrirRevision, expect, type Page } from './entorno'
 import { test } from './reloj-partida'
 
 const estado = async (page: Page) => {
@@ -8,7 +8,7 @@ const estado = async (page: Page) => {
 }
 const punto = (page: Page, posicion: number[]) => page.evaluate(p => window.tukiQA.proyectar(p), posicion)
 async function cargar(page: Page, nombre = 'recta') {
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.evaluate(n => window.tukiQA.cargar(n), nombre)
   await expect(page.getByRole('button', { name: 'Empujar', exact: true })).toBeEnabled()
 }

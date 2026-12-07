@@ -1,4 +1,4 @@
-import { test, expect } from './entorno'
+import { abrirRevision, test, expect } from './entorno'
 import type { DirectionalLight, Mesh, Scene, Vector3 } from 'three'
 
 // Windows CDP can omit the compatibility click after an injected touch drag,
@@ -15,7 +15,7 @@ test('una mesa pendiente mantiene sus controles deshabilitados hasta poder usar 
   const espera = new Promise<void>(resolve => { liberar = resolve })
   await page.route('**/models/ramp.glb', async route => { await espera; await route.continue() })
   try {
-    await page.goto('./?revision')
+    await abrirRevision(page)
     await page.locator('[data-action=jugar-vuelta]').click()
     await expect(page.locator('[data-action=superior]')).toBeDisabled()
     await expect(page.locator('#bandeja')).toHaveJSProperty('inert', true)
@@ -76,7 +76,7 @@ test('la llegada a la mesa 05 deja fuera de cuadro el origen y solo dibuja las d
     })
     Object.assign(window, { __THREE_DEVTOOLS__: hook, fotogramasMesas: [] })
   })
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.evaluate(() => window.tukiQA.cargar('vuelta'))
   await page.getByRole('button', {name:'Volver a desafíos'}).click()
   for (const [width, height, desde] of [[1913,946,'taza'], [390,844,'recta'], [844,390,'subibaja']] as const) {
@@ -110,7 +110,7 @@ declare global {
 }
 
 test('el atril conserva el canvas, oculta los bloqueos y acepta cambios durante el viaje', async ({ page }) => {
-  await page.goto('./?revision')
+  await abrirRevision(page)
   const canvas = await page.locator('#mesa').elementHandle()
   await page.getByRole('button', { name: 'Desafíos', exact: true }).click()
   const elegida = page.locator('.ficha[aria-pressed=true]')
@@ -150,7 +150,7 @@ test.describe('gestos sobre el tablero', () => {
   test('la referencia táctil cabe en pantallas pequeñas y dos dedos cancelan la fila', async ({ page, browserName }, info) => {
     test.skip(browserName !== 'chromium', 'La inyección multipuntero usa el transporte táctil CDP de Chromium.')
     await page.addInitScript(() => window.tukiPrueba.sembrar({ audio: false, movimiento: 'reducido' }))
-    await page.goto('./?revision')
+    await abrirRevision(page)
     await page.getByRole('button', { name: 'Jugar La recta' }).tap()
     await expect(page.getByRole('button', { name: 'Empujar' })).toBeEnabled()
     const sesion = await page.context().newCDPSession(page)
@@ -175,7 +175,7 @@ test.describe('gestos sobre el tablero', () => {
   })
   test('dos dedos cancelan la edición y un trazo táctil completa La recta', async ({page, browserName}) => {
     test.skip(browserName !== 'chromium', 'La inyección multipuntero usa el transporte táctil CDP de Chromium.')
-    await page.goto('./?revision')
+    await abrirRevision(page)
     await page.getByRole('button',{name:'Jugar La recta'}).tap()
     await expect(page.getByRole('button',{name:'Empujar'})).toBeEnabled()
     const sesion = await page.context().newCDPSession(page)

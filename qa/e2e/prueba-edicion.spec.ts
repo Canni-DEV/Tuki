@@ -1,11 +1,11 @@
-import { expect, type Page, type Locator } from './entorno'
+import { abrirRevision, expect, type Page, type Locator } from './entorno'
 import { test } from './reloj-partida'
 
 const estado = (page: Page) => page.evaluate(() => window.tukiQA.estado())
 const recordatorio = (page: Page) => page.locator('#recordatorio-edicion')
 async function cargar(page: Page) {
   await page.addInitScript(() => window.tukiPrueba.sembrar({ audio: false, movimiento: 'reducido' }))
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.evaluate(() => window.tukiQA.cargar('recta'))
   await expect(page.getByRole('button', { name: 'Empujar', exact: true })).toBeEnabled()
 }

@@ -1,12 +1,13 @@
+import { prepararPerfil } from './perfil.mjs'
 import { chromium } from 'playwright'
 import { writeFile } from 'node:fs/promises'
 const browser=await chromium.launch({executablePath:process.env.TUKI_CHROME??'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true,ignoreDefaultArgs:['--enable-unsafe-swiftshader']})
 let report={}
 try {
   const page=await browser.newPage({viewport:{width:1920,height:1080}})
-  await page.addInitScript(()=>{
-    localStorage.setItem('tuki.v1.preferencias.audio','false');localStorage.setItem('tuki.v1.preferencias.movimiento','"reducido"')
-    // QA only: request the physical low-power adapter, without changing OS settings.
+  await prepararPerfil(page, { movimiento: 'reducido' })
+    await page.addInitScript(()=>{
+      // QA only: request the physical low-power adapter, without changing OS settings.
     if(navigator.gpu){const request=navigator.gpu.requestAdapter.bind(navigator.gpu);navigator.gpu.requestAdapter=options=>request({...options,powerPreference:'low-power'})}
   })
   await page.goto(process.env.TUKI_BASE_URL??'http://127.0.0.1:4176/?revision');await page.waitForFunction(()=>!!window.tukiQA)

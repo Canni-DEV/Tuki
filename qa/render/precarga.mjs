@@ -1,3 +1,4 @@
+import { prepararPerfil } from './perfil.mjs'
 import { createServer } from 'node:http'
 import { createReadStream } from 'node:fs'
 import { readFile, writeFile, stat, mkdir, readdir } from 'node:fs/promises'
@@ -85,19 +86,11 @@ const baseURL = `http://127.0.0.1:${address.port}/Tuki/`
 const executablePath = process.env.TUKI_CHROME ?? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
 const browser = await chromium.launch({ executablePath, headless: true, args: ['--enable-unsafe-swiftshader'] })
 
-const preferences = (visual) => `
-  const completed = ['recta','curva','libro','taza','taza-llave','vuelta','bajada','subibaja','salto','recepcion','puerta','disparo','puente','espera','saltos','contrapeso','mate','curva-laberinto'];
-  for (const id of completed) localStorage.setItem('tuki.v1.campana.' + id, 'true');
-  localStorage.setItem('tuki.v1.preferencias.audio', 'false');
-  localStorage.setItem('tuki.v1.preferencias.movimiento', '"completo"');
-  localStorage.setItem('tuki.v1.preferencias.visuales', JSON.stringify(${JSON.stringify(visual)}));
-  localStorage.setItem('tuki.v1.preferencias.calidadFotorealista', '"alta"');
-`
-
 async function nuevoContexto(visual, approval) {
   const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, reducedMotion: 'no-preference' })
-  const check = approval ? `localStorage.setItem('tuki.render.comprobacion', ${JSON.stringify(JSON.stringify(approval))});` : ''
-  await context.addInitScript({ content: preferences(visual) + check })
+  await prepararPerfil(context, { movimiento: 'completo', visuales: visual, calidadFotorealista: 'alta',
+    completados: ['recta','curva','libro','taza','taza-llave','vuelta','bajada','subibaja','salto','recepcion','puerta','disparo','puente','espera','saltos','contrapeso','mate','curva-laberinto'],
+    comprobacion: approval })
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', error => errors.push(`pageerror: ${error.message}`))
@@ -450,11 +443,11 @@ async function medirFlujo(page, network, errors, mode, cache, navigationStart = 
     cache: item.cache ?? null,
     failed: item.failed,
   }))
-  const state = await page.evaluate(() => ({
+  const state = await page.evaluate(async () => ({
     visualCanvas: !!document.querySelector('canvas[data-render="fotorealista"]'),
     cargaHidden: document.querySelector('#carga')?.hidden,
-    visualPreference: JSON.parse(localStorage.getItem('tuki.v1.preferencias.visuales') ?? '"actual"'),
-    qualityPreference: JSON.parse(localStorage.getItem('tuki.v1.preferencias.calidadFotorealista') ?? '"alta"'),
+    visualPreference: JSON.parse(await window.tukiRevision.almacen.leer('perfil','tuki.v1.preferencias.visuales') ?? '"actual"'),
+    qualityPreference: JSON.parse(await window.tukiRevision.almacen.leer('perfil','tuki.v1.preferencias.calidadFotorealista') ?? '"alta"'),
     renderer: window.tukiQA.estado().gpu,
     visualStatus: document.querySelector('#aviso')?.textContent,
   }))
@@ -472,7 +465,7 @@ async function calibrar() {
       return canvas && getComputedStyle(canvas).visibility === 'visible'
         && !document.querySelector('.stage')?.hasAttribute('data-preparando-calidad')
     }, null, { timeout: 180_000 })
-    const approval = await run.page.evaluate(() => JSON.parse(localStorage.getItem('tuki.render.comprobacion') ?? 'null'))
+    const approval = await run.page.evaluate(async () => JSON.parse(await window.tukiRevision.almacen.leer('perfil','tuki.render.comprobacion') ?? 'null'))
     if (!approval?.profiles || !Object.keys(approval.profiles).length) throw new Error('La calibración no guardó una aprobación medida')
     if (!calibrationOutput) throw new Error('Falta --calibration-output para conservar la calibración')
     await mkdir(path.dirname(calibrationOutput), { recursive: true })

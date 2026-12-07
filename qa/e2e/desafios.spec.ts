@@ -1,4 +1,4 @@
-import {test,expect,type Page} from './entorno'
+import {abrirRevision,test,expect,type Page} from './entorno'
 import recta from '../../src/data/recta.json' with {type:'json'}
 import puerta from '../../src/data/puerta.json' with {type:'json'}
 import fila from '../fixtures/recta.json' with {type:'json'}
@@ -10,7 +10,7 @@ import {observarVictoria} from './observar-victoria'
 
 async function biblioteca(page:Page){
   await page.addInitScript(()=>window.tukiPrueba.sembrar({completados:['recta'],audio:false,movimiento:'reducido'}))
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.getByRole('button',{name:'Taller libre',exact:true}).click()
 }
 function reto(cableado=false){
@@ -80,7 +80,7 @@ test('certifica, exporta y conserva un borrador; cambiar reglas invalida la cert
   await page.reload();await page.getByRole('button',{name:'Taller libre',exact:true}).click()
   const lista=page.getByRole('region',{name:'Mis desafíos'})
   await expect(lista).toContainText('Borrador')
-  await expect(lista.getByRole('button',{name:'Ver solución'})).toHaveCount(0)
+  await expect(lista.getByRole('button',{name:'Solución del autor'})).toHaveCount(0)
   await lista.getByRole('button',{name:'Editar desafío'}).click()
   await expect(page.getByLabel('El jugador puede cablear')).toBeChecked()
   const download=page.waitForEvent('download');await page.getByRole('button',{name:'Exportar archivo'}).click()
@@ -142,13 +142,32 @@ test('revalida un desafío de cableado, permite conectarlo sin desbloqueos y sep
   expect(repetida.dibujos.filter(d=>d.tiempo===0)).toHaveLength(1)
   expect(repetida.frases.map(f=>f.desde)).toEqual([0,.48])
   await page.getByRole('button',{name:'Mis desafíos',exact:true}).click()
-  await expect(page.getByRole('region',{name:'Mis desafíos'}).getByRole('button',{name:'Ver solución'})).toBeVisible()
+  await expect(page.getByRole('region',{name:'Mis desafíos'}).getByRole('button',{name:'Solución del autor'})).toBeVisible()
   await page.reload()
   await page.getByRole('button',{name:'Taller libre',exact:true}).click()
   await page.getByRole('region',{name:'Mis desafíos'}).getByRole('button',{name:'Jugar',exact:true}).click()
   await page.getByRole('button',{name:'Empujar',exact:true}).click()
   await expect(page.getByRole('heading',{name:'Resolviste Desafío de prueba',exact:true})).toBeVisible()
   expect((await page.evaluate(()=>window.efectoVictoria())).dibujos).toHaveLength(0)
+  await page.getByRole('button',{name:'Editar armado',exact:true}).click()
+  await page.getByRole('button',{name:'Más acciones',exact:true}).click()
+  await page.getByRole('button',{name:'Mis soluciones',exact:true}).click()
+  const historial = page.getByRole('dialog',{name:'Mis soluciones'})
+  await expect(historial.locator('article')).toHaveCount(1)
+  await historial.getByRole('button',{name:'Revisar'}).click()
+  const visor = page.frameLocator('iframe')
+  await visor.getByRole('button',{name:'Empujar'}).click()
+  await expect(visor.getByRole('heading',{name:'Meta alcanzada'})).toBeVisible({timeout:45000})
+  await page.getByRole('button',{name:'Volver',exact:true}).click()
+  await historial.getByRole('button',{name:'Cerrar'}).click()
+  await page.getByRole('button',{name:'Cerrar',exact:true}).click()
+  expect((await page.evaluate(()=>window.tukiQA.estado().armado)) as unknown).toMatchObject({conexiones:[c]})
+  await page.getByRole('button',{name:'Volver a mis mesas',exact:true}).click()
+  await page.getByRole('region',{name:'Mis desafíos'}).getByRole('button',{name:'Borrar',exact:true}).click()
+  await page.getByRole('button',{name:'Borrar desafío',exact:true}).click()
+  await page.getByRole('button',{name:'Historial general'}).click()
+  await historial.getByRole('button',{name:'Revisar'}).click()
+  await expect(visor.getByRole('button',{name:'Empujar'})).toBeEnabled()
 })
 
 test('copia un nivel completado al taller con su escena y sin la referencia',async({page})=>{
@@ -162,7 +181,7 @@ test('copia un nivel completado al taller con su escena y sin la referencia',asy
 
 test('ignora las bibliotecas antiguas y deja intactos sus documentos', async ({page}) => {
   await page.addInitScript(() => window.tukiPrueba.sembrar({completados:['recta'],audio:false,movimiento:'reducido'}))
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.evaluate(() => new Promise<void>((resolve,reject) => {
     const req=indexedDB.open('tuki.taller.dispositivos.v5',1)
     req.onupgradeneeded=()=>req.result.createObjectStore('mesas',{keyPath:'id'})

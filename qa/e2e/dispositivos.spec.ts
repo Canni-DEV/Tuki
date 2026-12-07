@@ -1,5 +1,5 @@
 import { piezaInventario, cerrarInventario } from './inventario'
-import { expect, test, type Page } from './entorno'
+import { abrirRevision, expect, test, type Page } from './entorno'
 import type { Armado, Vec3 } from '../../src/types'
 
 type Diagnostico={velocidad:number;fase:string;resultado:string|null;eventos:{tipo:string;a:string;b:string;paso:number}[];armado:{piezas:{id:string;tipo:string;posicion:number[];configuracion?:unknown}[]};historia:number;error:string|null}
@@ -18,7 +18,7 @@ for(const nombre of ['salto','recepcion','disparo','espera','saltos','contrapeso
     test.setTimeout(300_000)
     const errores:string[]=[];page.on('pageerror',e=>errores.push(e.message))
     await page.addInitScript(()=>{if(location.protocol==='http:')window.tukiPrueba.sembrar({completados:[],audio:false,movimiento:'reducido',apariencia:'claro'})})
-    await page.goto('./?revision');await page.evaluate(n=>(window.tukiQA as unknown as QA).cargar(n),nombre)
+    await abrirRevision(page);await page.evaluate(n=>(window.tukiQA as unknown as QA).cargar(n),nombre)
     await page.screenshot({path:info.outputPath(nombre+'.png')})
     let referencia:unknown
     for(let i=0;i<10;i++) {
@@ -38,7 +38,7 @@ for(const nombre of ['salto','recepcion','disparo','espera','saltos','contrapeso
 }
 for(const apariencia of ['claro','oscuro'])test('configuración accesible y una operación de deshacer, tema '+apariencia,async({page},info)=>{
   await page.addInitScript(apariencia=>window.tukiPrueba.sembrar({completados:[],audio:false,movimiento:'reducido',apariencia}),apariencia)
-  await page.goto('./?revision');await page.evaluate(()=>(window.tukiQA as unknown as QA).cargar('salto'))
+  await abrirRevision(page);await page.evaluate(()=>(window.tukiQA as unknown as QA).cargar('salto'))
   await page.getByRole('button',{name:'Vista superior'}).click()
   const p=await page.evaluate(()=>(window.tukiQA as unknown as QA).proyectar([-.075,.003,.026]))
   await page.mouse.click(p.x,p.y)
@@ -60,7 +60,7 @@ test('arrastrar un lanzador configurado conserva sus cables al guardar y reabrir
   await page.addInitScript(()=>window.tukiPrueba.sembrar({
     completados:['recta','salto','puerta','mate'],audio:false,movimiento:'reducido',
   }))
-  await page.goto('./?revision')
+  await abrirRevision(page)
   const taller=()=>page.getByRole('button',{name:'Taller libre',exact:true}).click()
   await taller()
   const configuracion={clase:'lanzador',modo:'cable',inclinacion:60,potencia:'alta',demora:2}

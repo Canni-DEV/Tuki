@@ -68,15 +68,15 @@ describe('habilitación por estabilidad',()=>{
 describe('preferencias visuales',()=>{
   const storage=()=>{const values=new Map<string,string>();return {values,getItem:(k:string)=>values.get(k)??null,setItem:(k:string,v:string)=>{values.set(k,v)}}}
   it('conserva la proyección al recargar y sincroniza otras pestañas sin perder ediciones locales',()=>{
-    const s=storage();vi.stubGlobal('localStorage',s)
-    const p=leer();expect(p.proyeccionCamara).toBe('ortografica')
-    p.proyeccionCamara='perspectiva';guardar(p)
-    expect(leer().proyeccionCamara).toBe('perspectiva')
-    const remote=leer();remote.proyeccionCamara='ortografica';guardar(remote);sincronizar(p)
+    const s=storage();const fuente=()=>s
+    const p=leer(fuente);expect(p.proyeccionCamara).toBe('ortografica')
+    p.proyeccionCamara='perspectiva';guardar(p,fuente)
+    expect(leer(fuente).proyeccionCamara).toBe('perspectiva')
+    const remote=leer(fuente);remote.proyeccionCamara='ortografica';guardar(remote,fuente);sincronizar(p,fuente)
     expect(p.proyeccionCamara).toBe('ortografica')
-    p.proyeccionCamara='perspectiva';remote.apariencia='oscuro';guardar(remote);sincronizar(p)
+    p.proyeccionCamara='perspectiva';remote.apariencia='oscuro';guardar(remote,fuente);sincronizar(p,fuente)
     expect(p.proyeccionCamara).toBe('perspectiva');expect(p.apariencia).toBe('oscuro')
-    s.setItem('tuki.v1.preferencias.proyeccionCamara','"invalida"');expect(leer().proyeccionCamara).toBe('ortografica')
+    s.setItem('tuki.v1.preferencias.proyeccionCamara','"invalida"');expect(leer(fuente).proyeccionCamara).toBe('ortografica')
   })
   it('mantiene Actual para perfiles anteriores o datos inválidos y guarda campos independientes',()=>{
     const s=storage(),p=leer(()=>s)
@@ -88,10 +88,10 @@ describe('preferencias visuales',()=>{
     expect(leer(()=>s).visuales).toBe('actual')
   })
   it('preserva una edición local de calidad al sincronizar otra pestaña',()=>{
-    const s=storage();vi.stubGlobal('localStorage',s)
-    const local=leer(),remote=leer();local.calidadFotorealista='equilibrada';remote.apariencia='oscuro';guardar(remote)
-    sincronizar(local)
+    const s=storage();const fuente=()=>s
+    const local=leer(fuente),remote=leer(fuente);local.calidadFotorealista='equilibrada';remote.apariencia='oscuro';guardar(remote,fuente)
+    sincronizar(local,fuente)
     expect(local.calidadFotorealista).toBe('equilibrada');expect(local.apariencia).toBe('oscuro')
-    guardar(local);expect(leer().calidadFotorealista).toBe('equilibrada')
+    guardar(local,fuente);expect(leer(fuente).calidadFotorealista).toBe('equilibrada')
   })
 })

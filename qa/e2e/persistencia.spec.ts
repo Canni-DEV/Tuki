@@ -1,4 +1,4 @@
-import { expect, test } from './entorno'
+import { abrirRevision, expect, test } from './entorno'
 import type { Creacion } from '../../src/taller'
 import type { Biblioteca } from '../../src/biblioteca'
 import type { BibliotecaDesafios } from '../../src/biblioteca-desafios'
@@ -20,12 +20,12 @@ const mesa = () => ({ esquema: 'tuki' as const, tipo: 'mesa' as const, version: 
 ] })
 
 test('dos pestañas conservan ambas ediciones y rechazan un borrado desactualizado', async ({ page, context }) => {
-  await page.goto('./?revision')
+  await abrirRevision(page)
   const id = await page.evaluate(async doc => {
     const biblioteca = window.tukiRevision.mesas(), entrada = await biblioteca.guardar(doc)
     window.pruebaMesa = { biblioteca, entrada }; return entrada.id
   }, mesa())
-  const otra = await context.newPage(); await otra.goto('./?revision')
+  const otra = await context.newPage(); await abrirRevision(otra)
   await otra.evaluate(async id => {
     const biblioteca = window.tukiRevision.mesas(), entrada = await biblioteca.cargar(id)
     window.pruebaMesa = { biblioteca, entrada }
@@ -52,7 +52,7 @@ test('dos pestañas conservan ambas ediciones y rechazan un borrado desactualiza
 })
 
 test('un fallo de IndexedDB rechaza el guardado y conserva el documento durable', async ({ page }) => {
-  await page.goto('./?revision')
+  await abrirRevision(page)
   const resultado = await page.evaluate(async doc => {
     const biblioteca = window.tukiRevision.mesas(), entrada = await biblioteca.guardar(doc)
     const put = IDBObjectStore.prototype.put
@@ -75,7 +75,7 @@ test('un fallo de IndexedDB rechaza el guardado y conserva el documento durable'
 })
 
 test('una mesa sigue listada después de un fallo temporal del worker y se puede reintentar', async ({ page }) => {
-  await page.goto('./?revision')
+  await abrirRevision(page)
   const resultado = await page.evaluate(async doc => {
     const { almacen } = window.tukiRevision, biblioteca = window.tukiRevision.mesas()
     const entrada = await almacen.guardar(crypto.randomUUID(), 0, doc, { clase: 'mesa', nombre: doc.nombre, objetos: 1 })
@@ -94,7 +94,7 @@ test('una mesa sigue listada después de un fallo temporal del worker y se puede
 })
 
 test('guardar un intento nunca restaura el nombre anterior; otra revisión se recupera separadamente', async ({ page }) => {
-  await page.goto('./?revision')
+  await abrirRevision(page)
   const doc: DocumentoDesafio = { esquema: 'tuki', tipo: 'desafio', version: 1, id: crypto.randomUUID(), revision: 1,
     estado: 'borrador', nombre: 'Original', motivo: '', formatoMesa: 'compacta', perfilFisico: perfil.id, catalogo: 'escenario-1',
     ordenFisico: 'geometria', empujon: { pieza: 'inicio', impulsoLocal: [0,0,.003], puntoLocal: [0,.04,0] },
@@ -120,7 +120,7 @@ test('guardar un intento nunca restaura el nombre anterior; otra revisión se re
 
 test('un registro ilegible permanece visible y puede descargarse', async ({ page }) => {
   await page.addInitScript(() => window.tukiPrueba.sembrar({ completados: ['recta'], audio: false, movimiento: 'reducido' }))
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.evaluate(async () => {
     await window.tukiRevision.almacen.guardar(crypto.randomUUID(), 0, { nombre: 'Archivo dañado' }, { clase: 'mesa', nombre: 'Archivo dañado', objetos: 0 })
   })
@@ -138,10 +138,10 @@ test('un registro ilegible permanece visible y puede descargarse', async ({ page
 
 
 test('cambiar preferencias desde otra pestaña conserva una victoria recién obtenida', async ({ page }) => {
-  await page.goto('./?revision')
+  await abrirRevision(page)
   const otra = await page.context().newPage()
   try {
-    await otra.goto('./?revision')
+    await abrirRevision(otra)
     await otra.getByRole('button', { name: 'Preferencias', exact: true }).click()
     await page.bringToFront()
     await page.evaluate(() => window.tukiQA.cargar('recta'))

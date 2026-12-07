@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './entorno'
+import { abrirRevision, test, expect, type Page } from './entorno'
 
 declare global {
   interface Window { rematesCausalidad(): number[] }
@@ -7,7 +7,7 @@ declare global {
 const explicacion = 'La meta cayó, pero no se detectó una cadena desde el inicio. Conectá el recorrido desde la primera ficha hasta la meta.'
 async function abrir(page: Page) {
   await page.addInitScript(() => {
-    if (!localStorage.getItem('tuki.v1.campana.bajada')) window.tukiPrueba.sembrar({
+    if (!sessionStorage.getItem('tuki.qa.sembrado')) window.tukiPrueba.sembrar({
       completados: ['recta', 'curva', 'libro', 'taza', 'vuelta', 'bajada'], audio: true, movimiento: 'reducido',
     })
     const frases: number[] = [], start = AudioBufferSourceNode.prototype.start
@@ -17,7 +17,7 @@ async function abrir(page: Page) {
     }
     window.rematesCausalidad = () => frases
   })
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.getByRole('button', { name: 'Jugar El subibaja', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Empujar', exact: true })).toBeEnabled()
 }
@@ -28,7 +28,7 @@ test('el contacto simultáneo acredita Subibaja, toca una guitarra y conserva el
   await page.evaluate(() => window.tukiQA.cargar('subibaja-contacto-simultaneo'))
   await page.getByRole('button', { name: 'Empujar', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Completaste El subibaja', exact: true })).toBeVisible()
-  const r = await page.evaluate(() => ({ estado: window.tukiQA.estado(), frases: window.rematesCausalidad(), progreso: window.tukiPrueba.progreso() }))
+  const r = await page.evaluate(async () => ({ estado: window.tukiQA.estado(), frases: window.rematesCausalidad(), progreso: await window.tukiPrueba.progreso() }))
   expect(r.estado.eventos.filter(e => e.tipo === 'victoria')).toHaveLength(1)
   expect(r.estado.motivoDetencion).toBeNull()
   expect(r.frases).toEqual([0])
@@ -55,7 +55,7 @@ test('una caída ajena a la cadena explica el fallo sin guitarra ni desbloqueo y
   await page.getByRole('button', { name: 'Empujar', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Cadena detenida', exact: true })).toBeVisible()
   await expect(page.getByText(explicacion, { exact: true })).toBeVisible()
-  const r = await page.evaluate(() => ({ estado: window.tukiQA.estado(), frases: window.rematesCausalidad(), progreso: window.tukiPrueba.progreso() }))
+  const r = await page.evaluate(async () => ({ estado: window.tukiQA.estado(), frases: window.rematesCausalidad(), progreso: await window.tukiPrueba.progreso() }))
   expect(r.estado.motivoDetencion).toBe('meta-sin-cadena')
   expect(r.estado.eventos.filter(e => e.tipo === 'victoria')).toEqual([])
   expect(r.frases).toEqual([])

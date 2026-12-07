@@ -1,5 +1,5 @@
 import { piezaInventario, cerrarInventario } from './inventario'
-import { expect, type Page } from './entorno'
+import { abrirRevision, expect, type Page } from './entorno'
 import { test } from './reloj-partida'
 import s from '../fixtures/s.json' with { type: 'json' }
 import { trazoRecta, trazoS } from '../trazos'
@@ -58,7 +58,7 @@ const estado = async (p: Page) => {
 }
 const punto = (p: Page, pos: number[]) => p.evaluate((v) => window.tukiQA.proyectar(v), pos)
 const abrir = async (p: Page) => {
-  await p.goto('./?revision')
+  await abrirRevision(p)
   await expect(p.getByRole('img', { name:'Tuki' })).toBeVisible()
   await p.getByRole('button', { name: 'Jugar La recta', exact: true }).click()
   await expect(p.getByRole('button', { name: 'Empujar', exact: true })).toBeEnabled()
@@ -243,7 +243,7 @@ test('reintenta un recurso esencial y diagnostica WebGL 2', async ({ page }) => 
 })
 
 test('una partida conserva sus accesos y desbloquea la variante al completar la mesa 04', async ({ page }) => {
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.evaluate(() => window.tukiPrueba.sembrar({
     completados: ['recta','curva'], audio: false, movimiento: 'reducido',
   }))
@@ -455,7 +455,7 @@ test('el Taller explica el vuelco y confirma la pava al acercar su peso a la bas
   await page.addInitScript(() => window.tukiPrueba.sembrar({
     completados:['recta'], audio:false, movimiento:'reducido',
   }))
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.getByRole('button',{name:'Taller libre'}).click()
   const objeto = (id:string,tipo:string,x:number,z:number,y=0,apoyo='tablero') => ({id,tipo,posicion:[x,y,z],giroY:0,apoyo})
   const piezas = [objeto('c','cajaCubica',0,0),objeto('atlas','atlas',.017,0,.055,'c/apoyo'),
@@ -491,9 +491,9 @@ test('el Taller explica el vuelco y confirma la pava al acercar su peso a la bas
 })
 
 test('el Taller ofrece los dos tamaños y muestra la escala doméstica junto a las fichas', async ({ page }, testInfo) => {
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.evaluate(async () => {
-    window.tukiPrueba.sembrar({
+    await window.tukiPrueba.sembrar({
       completados: ['recta', 'curva', 'taza'], audio: false, movimiento: 'reducido',
     })
     const req = indexedDB.open('tuki.taller.escala-domestica', 1)
@@ -554,7 +554,7 @@ test('el Taller construye un puente con el atlas como pieza 200 y recupera los a
   await page.addInitScript(() => window.tukiPrueba.sembrar({
     completados:['recta','puerta'], audio:false, movimiento:'reducido',
   }))
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.getByRole('button',{name:'Taller libre'}).click()
   const objeto = (id:string,tipo:string,x:number,z:number) => ({id,tipo,posicion:[x,0,z],giroY:0,apoyo:'tablero'})
   const piezas = Array.from({length:193},(_,i) => objeto('f'+i,'domino',-.37+i%20*.038,-.23+Math.floor(i/20)*.026))
@@ -599,7 +599,7 @@ test('el Taller coloca, guarda y prueba la pieza 200', async ({ page }) => {
   await page.addInitScript(() => window.tukiPrueba.sembrar({
     completados: ['recta'], audio: false, movimiento: 'reducido',
   }))
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.getByRole('button', { name: 'Taller libre' }).click()
   const piezas = Array.from({ length: 197 }, (_, i) => ({
     id: 'f' + i, tipo: 'domino', giroY: 0, apoyo: 'tablero', posicion: [-.36 + (i % 20) * .038, 0, -.22 + Math.floor(i / 20) * .036],
@@ -631,12 +631,13 @@ test('el Taller coloca, guarda y prueba la pieza 200', async ({ page }) => {
 
 test('un fallo de guardado conserva el borrador en memoria y permite exportarlo', async ({ page }) => {
   await page.addInitScript(() => {
-    window.tukiPrueba.sembrar({
-      completados: ['recta'], audio: false, movimiento: 'reducido',
-    })
+    // Existing v1 profile on a browser where the database cannot open for migration.
+    localStorage.setItem('tuki.v1.campana.recta','true')
+    localStorage.setItem('tuki.v1.preferencias.audio','false')
+    localStorage.setItem('tuki.v1.preferencias.movimiento','"reducido"')
     Object.defineProperty(window, 'indexedDB', { get() { throw new Error('Almacenamiento bloqueado') } })
   })
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.getByRole('button', { name: 'Taller libre' }).click()
   await page.locator('#archivo-mesa').setInputFiles({
     name: 'rota.tuki.json', mimeType: 'application/json', buffer: Buffer.from('{"version":1}'),
@@ -674,7 +675,7 @@ test('El subibaja abre vacío y se completa después de construir la cadena', as
       completados: ['recta', 'curva', 'libro', 'taza', 'vuelta', 'bajada'], audio: false, movimiento: 'reducido',
     })
   })
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.getByRole('button', { name: 'Jugar El subibaja', exact: true }).click()
   await page.getByRole('button', { name: 'Empujar', exact: true }).click()
   await page.getByRole('heading', { name: 'Cadena detenida' }).waitFor()
@@ -764,7 +765,7 @@ test('el Taller mueve una pila con cable y recupera las conexiones al importar',
   await page.addInitScript(() => window.tukiPrueba.sembrar({
     completados: ['recta', 'curva', 'libro', 'taza', 'taza-llave', 'vuelta', 'subibaja', 'puerta', 'puente'], audio: false, movimiento: 'reducido'
   }))
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.evaluate(() => window.tukiQA.cargar('taller100'))
   await page.getByRole('button', { name: 'Vista superior' }).click()
   const rutas = () => page.evaluate(() => window.tukiQA.recorridosCable())
@@ -808,7 +809,7 @@ test('un cable baja de la pila de libros y rodea la taza desde las dos vistas la
   await page.addInitScript(() => window.tukiPrueba.sembrar({
     completados: ['recta', 'curva', 'libro', 'taza', 'taza-llave', 'vuelta', 'subibaja', 'puerta', 'puente'], audio: false, movimiento: 'reducido'
   }))
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.getByRole('button', { name: 'Taller libre' }).click()
   const pieza = (id: string, tipo: string, posicion: number[], apoyo = 'tablero', giroY = 0) => ({ id, tipo, posicion, apoyo, giroY })
   const mesa = { esquema: 'tuki', tipo: 'mesa', version: 1, formatoMesa: 'clasica', ordenFisico: 'id',

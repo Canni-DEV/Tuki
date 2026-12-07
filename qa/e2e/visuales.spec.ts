@@ -1,4 +1,4 @@
-import { test, expect } from './entorno'
+import { abrirRevision, test, expect } from './entorno'
 import type { CuadroVisual, ModuloVisual } from '../../src/render/contrato'
 import type { OrthographicCamera, Scene, SpotLight, WebGLRenderer } from 'three'
 
@@ -17,7 +17,7 @@ test('Default ilumina las tapas del desafío 06 y conserva la sombra entre los l
     })
     Object.assign(window, { __THREE_DEVTOOLS__: hook })
   })
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.getByRole('button', {name: 'Desafíos', exact: true}).click()
   await page.locator('[data-level=bajada]').click()
   await page.locator('[data-action=jugar-bajada]').click()
@@ -100,17 +100,16 @@ test('Calidad con GPU real conserva la salida si la precarga termina en el mismo
 
 test('una pestaña oculta aplaza la comprobación sin borrar la preferencia de otra pestaña',async({page})=>{
   await page.addInitScript(()=>{
-    localStorage.setItem('tuki.v1.preferencias.visuales','"fotorealista"')
-    localStorage.setItem('tuki.v1.preferencias.movimiento','"reducido"')
+    void window.tukiPrueba.sembrar({ visuales: 'fotorealista', movimiento: 'reducido', parcial: true })
     Object.defineProperty(document,'hidden',{value:true,configurable:true})
     Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true})
   })
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.evaluate(()=>window.tukiQA.cargar('vuelta'))
-  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('tuki.v1.preferencias.visuales')!))).toBe('fotorealista')
+  expect(await page.evaluate(async()=>JSON.parse((await window.tukiRevision.almacen.leer<string>('perfil','tuki.v1.preferencias.visuales'))!))).toBe('fotorealista')
   await page.evaluate(()=>{Reflect.deleteProperty(document,'hidden');document.dispatchEvent(new Event('visibilitychange'))})
   await expect(page.locator('#progreso-visuales')).toBeHidden()
-  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('tuki.v1.preferencias.visuales')!))).toBe('fotorealista')
+  expect(await page.evaluate(async()=>JSON.parse((await window.tukiRevision.almacen.leer<string>('perfil','tuki.v1.preferencias.visuales'))!))).toBe('fotorealista')
   await expect(page.locator('.stage')).not.toHaveAttribute('data-preparando-calidad')
 })
 
@@ -118,7 +117,7 @@ test('Default no descarga CALIDAD y WebGPU ausente conserva la partida',async({p
   const resources:string[]=[]
   page.on('request',r=>{if(r.url().includes('/fotorealista/'))resources.push(r.url())})
   await page.addInitScript(()=>Object.defineProperty(navigator,'gpu',{value:undefined,configurable:true}))
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.evaluate(()=>window.tukiQA.cargar('vuelta'))
   const before=await page.evaluate(()=>window.tukiQA.estado())
   await page.getByRole('button',{name:'Preferencias',exact:true}).click()
@@ -141,15 +140,15 @@ test('CALIDAD guardada usa Default sin adaptador y conserva la preferencia para 
   const resources:string[]=[]
   page.on('request',r=>{if(r.url().includes('/fotorealista/'))resources.push(r.url())})
   await page.addInitScript(()=>{
-    localStorage.setItem('tuki.v1.preferencias.visuales','"fotorealista"')
+    void window.tukiPrueba.sembrar({ visuales: 'fotorealista', parcial: true })
     Object.defineProperty(navigator,'gpu',{value:{requestAdapter:async()=>{
       await new Promise(resolve=>setTimeout(resolve,1250))
       return null
     }},configurable:true})
   })
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await expect(page.locator('#aviso')).toContainText('no reúne los requisitos')
-  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('tuki.v1.preferencias.visuales')!))).toBe('fotorealista')
+  expect(await page.evaluate(async()=>JSON.parse((await window.tukiRevision.almacen.leer<string>('perfil','tuki.v1.preferencias.visuales'))!))).toBe('fotorealista')
   await expect(page.locator('.stage')).not.toHaveAttribute('data-preparando-calidad')
   expect(resources).toEqual([])
   await expect(page.locator('canvas[data-render=fotorealista]')).toHaveCount(0)

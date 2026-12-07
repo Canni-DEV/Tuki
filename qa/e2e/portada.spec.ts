@@ -1,4 +1,4 @@
-import { test, expect } from './entorno'
+import { abrirRevision, test, expect } from './entorno'
 import type { Scene } from 'three'
 
 for (const apariencia of ['claro', 'oscuro']) {
@@ -25,7 +25,7 @@ for (const apariencia of ['claro', 'oscuro']) {
       })
       Object.assign(window, { __THREE_DEVTOOLS__: hook, framesPortada: [], escenasPortada: [] })
     }, apariencia)
-    await page.goto('./?revision')
+    await abrirRevision(page)
     await expect.poll(() => page.evaluate(() => window.escenasPortada.some(s => !!s.getObjectByName('domino-portada-7')))).toBe(true)
     await page.clock.runFor(32)
     const canvas = await page.locator('#mesa').elementHandle()
@@ -66,7 +66,7 @@ test('con movimiento reducido la portada aparece directamente en reposo', async 
     })
     Object.assign(window, { __THREE_DEVTOOLS__: hook })
   })
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await expect.poll(() => page.evaluate(() => window.verticalUltima)).toBeLessThan(.01)
   await page.getByRole('button', { name: 'Jugar La recta' }).click()
   await expect(page.getByRole('button', { name: 'Empujar', exact: true })).toBeEnabled()

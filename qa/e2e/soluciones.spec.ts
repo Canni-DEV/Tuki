@@ -1,0 +1,197 @@
+import { abrirRevision, expect, test, type Page } from './entorno'
+
+const boton = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+async function ganar(page: Page) {
+  // Accelerated attempts can finish before a second pointer activation is accepted.
+  await boton(page, 'Empujar').press('Enter')
+  await page.evaluate(() => (window.tukiQA as unknown as { avanzarHastaResultado(): Promise<void> }).avanzarHastaResultado())
+  await expect(page.getByRole('heading', { name: 'Completaste La recta' })).toBeVisible()
+}
+
+test('migra el perfil actual una vez y conserva únicamente las preferencias de arranque en localStorage', async ({page}) => {
+  await page.addInitScript(() => {
+    if (location.protocol !== 'http:' || sessionStorage.getItem('perfil-anterior')) return
+    sessionStorage.setItem('perfil-anterior','1')
+    localStorage.setItem('tuki.v1.campana.recta','true')
+    localStorage.setItem('tuki.v1.preferencias.volumen.mesa','37')
+    localStorage.setItem('tuki.v1.preferencias.apariencia','"oscuro"')
+    localStorage.setItem('tuki.v1.preferencias.movimiento','"reducido"')
+    localStorage.setItem('tuki.render.comprobacion',JSON.stringify({version:2,checkedAt:1000,profiles:{
+      alta:{accepted:false,error:'Sin adaptador'},equilibrada:{accepted:false,error:'Sin adaptador'},
+    }}))
+  })
+  await abrirRevision(page)
+  await expect(boton(page,'Jugar La curva')).toBeVisible()
+  const perfil = await page.evaluate(async () => {
+    const db = window.tukiRevision.almacen
+    return { claves: Object.keys(localStorage).sort(), volumen: await db.leer('perfil','tuki.v1.preferencias.volumen.mesa'),
+      informe: await db.leer<string>('perfil','tuki.render.comprobacion'), tema: document.documentElement.dataset.apariencia,
+      movimiento: document.documentElement.dataset.reducido }
+  })
+  expect(perfil).toMatchObject({ claves:['tuki.v1.preferencias.apariencia','tuki.v1.preferencias.movimiento'], volumen:'37', tema:'oscuro',movimiento:'true' })
+  expect(JSON.parse(perfil.informe!)).toMatchObject({version:2,checkedAt:1000})
+  await page.reload()
+  await boton(page,'Desafíos').click()
+  await boton(page,'Historial general').click()
+  await expect(page.getByText('Todavía no hay soluciones guardadas.')).toBeVisible()
+})
+
+test('revisar y volver a probar A conserva la edición B y el progreso después de recargar', async ({page}) => {
+  await page.addInitScript(() => window.tukiPrueba.sembrar({audio:false,movimiento:'reducido'}))
+  await abrirRevision(page)
+  await page.evaluate(() => window.tukiQA.cargar('recta'))
+  await ganar(page)
+  await boton(page,'Editar armado').press('Enter')
+  await ganar(page)
+  await boton(page,'Editar armado').press('Enter')
+  await boton(page,'Más acciones').click()
+  await boton(page,'Retirar todas').click()
+  await expect.poll(() => page.evaluate(() => window.tukiQA.estado().armado.piezas.length)).toBe(0)
+  const antes = await page.evaluate(() => window.tukiQA.estado())
+  await boton(page,'Más acciones').click()
+  await boton(page,'Mis soluciones').click()
+  const historial = page.getByRole('dialog',{name:'Mis soluciones'})
+  await expect(historial.locator('article')).toHaveCount(1)
+  await historial.getByRole('button',{name:'Renombrar'}).click()
+  await historial.getByLabel('Nombre de la solución').fill('Mi primera recta')
+  await historial.getByRole('button',{name:'Guardar'}).click()
+  await historial.getByRole('button',{name:'Revisar'}).click()
+  const visor = page.frameLocator('iframe[title="Mi primera recta"]')
+  await visor.getByRole('button',{name:'Empujar'}).click()
+  await expect(visor.getByRole('button',{name:'Repetir'})).toBeVisible({timeout:45000})
+  await expect(visor.getByRole('heading',{name:'Meta alcanzada'})).toBeVisible()
+  await boton(page,'Volver').click()
+  await historial.getByRole('button',{name:'Cerrar'}).click()
+  await boton(page,'Cerrar').click()
+  expect(await page.evaluate(() => window.tukiQA.estado())).toMatchObject({
+    armado: antes.armado, seleccion: antes.seleccion, historia: antes.historia, futuro: antes.futuro,
+  })
+  await page.keyboard.press('Control+z')
+  await expect.poll(() => page.evaluate(() => window.tukiQA.estado().armado.piezas.length)).toBeGreaterThan(0)
+  const reanudable = await page.evaluate(() => window.tukiQA.estado().armado)
+  await expect(page.locator('.save-status')).toBeHidden()
+  await page.reload()
+  await boton(page,'Desafíos').click()
+  await page.locator('[data-level=recta]').click()
+  await boton(page,'Jugar La recta').click()
+  await expect(boton(page,'Empujar')).toBeEnabled()
+  expect(await page.evaluate(() => window.tukiQA.estado().armado)).toEqual(reanudable)
+  await boton(page,'Más acciones').click(); await boton(page,'Mis soluciones').click()
+  await historial.getByRole('button',{name:'Borrar',exact:true}).click()
+  await historial.getByRole('button',{name:'Confirmar borrado'}).click()
+  await expect(historial.locator('article')).toHaveCount(0)
+  expect(await page.evaluate(() => window.tukiPrueba.progreso())).toContain('recta')
+})
+
+test('conserva dos soluciones físicas distintas de La recta después de recargar', async ({ page }) => {
+  await abrirRevision(page)
+  for (const nombre of ['recta', 'recta-alternativo']) {
+    await page.evaluate(n => window.tukiQA.cargar(n), nombre)
+    await ganar(page)
+    await expect(page.locator('.save-status')).toBeHidden()
+  }
+  await page.reload()
+  await boton(page, 'Desafíos').click()
+  await page.locator('[data-level=recta]').click()
+  await boton(page, 'Mis soluciones').click()
+  const entradas = page.getByRole('dialog', { name: 'Mis soluciones' }).locator('article')
+  await expect(entradas).toHaveCount(2)
+  await expect(entradas.first().getByRole('heading')).toHaveText('Solución 2')
+  await expect(entradas.last().getByRole('heading')).toHaveText('Solución 1')
+})
+
+test('una escritura abortada conserva la victoria en sesión y reintenta la solución con el progreso en una sola transacción', async ({ page }) => {
+  await abrirRevision(page)
+  await page.evaluate(() => {
+    const agregar = IDBObjectStore.prototype.add
+    IDBObjectStore.prototype.add = function (...args) {
+      const req = agregar.apply(this, args)
+      if (this.name === 'soluciones') {
+        IDBObjectStore.prototype.add = agregar
+        this.transaction.abort()
+      }
+      return req
+    }
+    return window.tukiQA.cargar('recta')
+  })
+  await ganar(page)
+  await expect(page.locator('.save-status')).toContainText('No se pudo guardar')
+  const estado = () => page.evaluate(() => window.tukiRevision.almacen.transaccion(['perfil','soluciones'], 'readonly', tx => {
+    const victorias = tx.objectStore('perfil').get('tuki.v1.campana.recta')
+    const soluciones = tx.objectStore('soluciones').count()
+    return () => [victorias.result ?? null, soluciones.result]
+  }))
+  expect(await estado()).toEqual([null,0])
+  await boton(page,'Reintentar').click()
+  await expect.poll(estado).toEqual(['true',1])
+})
+
+test('dos pestañas que editan el mismo nivel conservan ambos borradores al volver', async ({ page, context }) => {
+  await abrirRevision(page)
+  const otra = await context.newPage()
+  try {
+    await abrirRevision(otra)
+    for (const p of [page,otra]) {
+      await p.bringToFront()
+      await p.evaluate(() => window.tukiQA.cargar('recta'))
+    }
+    for (const p of [page,otra]) {
+      await p.bringToFront()
+      await boton(p,'Más acciones').click()
+      await boton(p,'Retirar todas').click()
+      await expect.poll(() => p.evaluate(() => window.tukiQA.estado().armado.piezas.length)).toBe(0)
+      if (p === otra) {
+        await p.keyboard.press('Control+z')
+        await expect.poll(() => p.evaluate(() => window.tukiQA.estado().armado.piezas.length)).toBeGreaterThan(0)
+      }
+      await expect(p.locator('.save-status')).toBeHidden()
+    }
+    await page.bringToFront()
+    await page.reload()
+    await boton(page,'Jugar La recta').click()
+    await expect(page.getByRole('heading',{name:'Continuar intento'})).toBeVisible()
+    await page.getByRole('button',{name:/Intento recuperado/}).click()
+    await expect(boton(page,'Empujar')).toBeEnabled()
+    expect((await page.evaluate(() => window.tukiQA.estado().armado)).piezas.length).toBeGreaterThan(0)
+  } finally { await otra.close() }
+})
+
+test('actualizar una biblioteca v1 conserva sus cuatro colecciones y reanuda una migración interrumpida', async ({ page }) => {
+  await page.route('**/preparar-perfil', route => route.fulfill({contentType:'text/html',body:'<html></html>'}))
+  await page.goto('./preparar-perfil')
+  await page.evaluate(async () => {
+    localStorage.setItem('tuki.v1.campana.recta','true')
+    const req = indexedDB.open('tuki.v1',1)
+    req.onupgradeneeded = () => {
+      for (const nombre of ['documentos','indice','intentos']) {
+        const tabla = req.result.createObjectStore(nombre,{keyPath:'id'})
+        tabla.add({id:'anterior',revisionGuardado:2})
+      }
+      req.result.createObjectStore('victorias').put(true,'desafio-v1')
+    }
+    await new Promise<void>((resolve,reject) => { req.onsuccess = () => { req.result.close(); resolve() }; req.onerror = () => reject(req.error) })
+  })
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('permitir-migracion')) return
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (...args) {
+      const req = put.apply(this,args)
+      if (this.name === 'perfil' && args[1] === 'migracion-local-v1') this.transaction.abort()
+      return req
+    }
+  })
+  await abrirRevision(page)
+  await expect(page.locator('.save-status')).toContainText('No se pudo guardar')
+  expect(await page.evaluate(() => localStorage.getItem('tuki.v1.campana.recta'))).toBe('true')
+  expect(await page.evaluate(() => window.tukiRevision.almacen.leer('perfil','tuki.v1.campana.recta'))).toBeUndefined()
+  await page.evaluate(() => sessionStorage.setItem('permitir-migracion','1'))
+  page.once('dialog',d => d.accept())
+  await page.reload()
+  await expect(boton(page,'Jugar La curva')).toBeVisible()
+  const conservados = await page.evaluate(async () => {
+    const db = window.tukiRevision.almacen
+    return Promise.all([db.leer('documentos','anterior'), db.listar(), db.leer('intentos','anterior'), db.victorias()])
+  })
+  expect(conservados).toEqual([{id:'anterior',revisionGuardado:2},[{id:'anterior',revisionGuardado:2}],{id:'anterior',revisionGuardado:2},['desafio-v1']])
+  expect(await page.evaluate(() => localStorage.getItem('tuki.v1.campana.recta'))).toBeNull()
+})

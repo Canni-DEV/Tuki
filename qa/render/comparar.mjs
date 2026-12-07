@@ -1,3 +1,4 @@
+import { prepararPerfil } from './perfil.mjs'
 import { chromium } from 'playwright'
 import { mkdir, writeFile } from 'node:fs/promises'
 import os from 'node:os'
@@ -13,7 +14,7 @@ try {
   const page = await context.newPage(), errors = []
   page.on('pageerror', e => errors.push(e.message))
   page.on('console', m => { if (m.type()==='error') { const line=m.text(); errors.push(line); console.log(line.slice(0,500)) } })
-  await page.addInitScript(() => { localStorage.setItem('tuki.v1.preferencias.audio','false'); localStorage.setItem('tuki.v1.preferencias.movimiento','"reducido"') })
+  await prepararPerfil(page, { movimiento: 'reducido' })
   await page.goto(process.env.TUKI_BASE_URL ?? 'http://127.0.0.1:4176/?revision')
   await page.waitForFunction(()=>!!window.tukiQA)
   await page.evaluate(()=>window.tukiQA.cargar('vuelta'))

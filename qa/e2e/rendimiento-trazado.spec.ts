@@ -1,4 +1,4 @@
-import { test, expect } from './entorno'
+import { abrirRevision, test, expect } from './entorno'
 import type { Scene } from 'three'
 import os from 'node:os'
 
@@ -23,7 +23,7 @@ for (const objetos of [0, 100, 150, 190]) test(`rendimiento real del trazado con
     })
     Object.assign(window, { __THREE_DEVTOOLS__: hook })
   })
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.getByRole('button', { name: 'Taller libre', exact: true }).click()
   const mesa = { esquema: 'tuki', tipo: 'mesa', version: 1, formatoMesa: 'clasica', ordenFisico: 'geometria',
     nombre: 'Rendimiento de trazo', perfilFisico: 'dispositivos-1', conexiones: [],

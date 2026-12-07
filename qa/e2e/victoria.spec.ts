@@ -1,4 +1,4 @@
-import { expect, type Page } from './entorno'
+import { abrirRevision, expect, type Page } from './entorno'
 import { test } from './reloj-partida'
 import { observarVictoria } from './observar-victoria'
 
@@ -7,7 +7,7 @@ test.use({ trace: { mode: 'retain-on-failure', screenshots: false } })
 const registro = (page: Page) => page.evaluate(() => window.efectoVictoria())
 async function abrir(page: Page) {
   await observarVictoria(page)
-  await page.goto('./?revision')
+  await abrirRevision(page)
   await page.getByRole('button', { name: 'Jugar La recta', exact: true }).click()
   await page.evaluate(() => window.tukiQA.cargar('recta'))
 }
@@ -49,6 +49,7 @@ test('diez motas acompañan el primer remate, terminan en resultado y no vuelven
   expect(repetida.frases.map(f => f.desde)).toEqual([0, .48])
   await page.clock.resume()
   await page.reload()
+  await page.waitForFunction(() => !!window.tukiQA)
   await page.evaluate(() => window.tukiQA.cargar('recta'))
   await page.getByRole('button', { name: 'Empujar', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Completaste La recta', exact: true })).toBeVisible()
