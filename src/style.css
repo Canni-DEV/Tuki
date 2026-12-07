@@ -527,13 +527,75 @@ button.icon:has(kbd) { width: auto; }
 @media (hover: none) and (pointer: coarse) {
   .inventory-trigger kbd, .edit-tools kbd, .push kbd, .result-tools kbd, .close-inventory kbd { display: none; }
 }
-.retos-locales { pointer-events: auto; position: absolute; left: var(--izquierda); top: calc(var(--arriba) + 65px); width: min(340px, calc(100vw - 40px)); max-height: 40dvh; overflow: auto; padding: 14px; border: 1px solid var(--line); border-radius: 14px; color: var(--texto); background: var(--papel); box-shadow: var(--sombra); }
-.retos-locales h2 { font-size: 18px; margin: 0 0 12px; }
-.retos-locales h3 { margin-bottom: 4px; font-size: 16px; }
-.retos-locales p { font-size: 13px; margin: 4px 0 10px; }
-.retos-locales .acciones { flex-wrap: wrap; gap: 6px; }
-.retos-locales button { font-size: 13px; padding: 7px 10px; }
-.retos-locales article + article { border-top: 1px solid var(--line); margin-top: 12px; }
+[data-destino=biblioteca] #interfaz {
+  display: grid; grid-template: 'cabecera cabecera' auto 'retos gestion' minmax(0, 1fr) 'mesas mesas' auto / minmax(0, 1fr) auto;
+  padding: var(--arriba) var(--derecha) var(--abajo) var(--izquierda); gap: 10px;
+}
+[data-destino=biblioteca] .game-head { position: static; grid-area: cabecera; }
+.selector.biblioteca { position: static; grid-area: mesas; min-width: 0; }
+[data-destino=biblioteca] .gestion { position: static; grid-area: gestion; place-self: start end; }
+.retos-locales {
+  grid-area: retos; place-self: start; width: min(100%, 368px); max-height: min(100%, 36rem);
+  display: flex; flex-direction: column; min-height: 0; overflow: hidden; pointer-events: auto;
+  border: 1px solid var(--line); border-radius: 18px; color: var(--texto); background: var(--papel);
+  box-shadow: var(--sombra), 0 10px 28px #122d2620;
+}
+.retos-locales > header {
+  display: flex; align-items: center; gap: 11px; flex: none; padding: 8px 12px 8px 16px;
+  min-height: 58px; background: var(--campo); border-bottom: 1px solid var(--line);
+}
+.retos-marca { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--teal); color: var(--cream); }
+.retos-locales h2 { font-size: 22px; letter-spacing: -.04em; line-height: 1.1; }
+.retos-ayuda {
+  display: grid; place-items: center; position: relative; width: 44px; height: 44px;
+  margin-left: auto; border-radius: 12px; color: var(--secundario);
+}
+.retos-ayuda input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.retos-ayuda:hover, .retos-ayuda:has(:checked) { background: var(--hover); color: var(--texto); }
+.retos-ayuda:has(:focus-visible) { outline: 3px solid var(--foco); outline-offset: -3px; }
+.retos-lista { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.retos-lista article { padding: 14px 16px; }
+.retos-lista article + article { border-top: 1px solid var(--line); }
+.retos-vacio { padding: 16px; color: var(--secundario); font-size: 14px; line-height: 1.5; }
+.reto-datos { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 5px 10px; }
+.reto-datos h3 { font-size: 18px; letter-spacing: -.025em; line-height: 1.25; overflow-wrap: anywhere; }
+.reto-estado {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 20px;
+  font-size: 12px; font-weight: 650; line-height: 1.3; color: var(--apagado); background: var(--campo);
+}
+.reto-estado:not([data-estado=Completado])::before { content: ''; width: 6px; height: 6px; border: 1.5px solid currentColor; border-radius: 50%; }
+.reto-estado[data-estado=Certificado]::before { background: currentColor; }
+.reto-estado:not([data-estado=Borrador]) { color: var(--seleccion-borde); background: color-mix(in srgb, currentColor 9%, var(--papel)); }
+.reto-estado svg { width: 13px; height: 13px; stroke-width: 2.5; }
+.reto-acciones { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-top: 10px; }
+.reto-acciones .icon { position: relative; border-radius: 11px; background: var(--campo); }
+.reto-acciones .reto-jugar {
+  color: var(--seleccion-borde); border-color: color-mix(in srgb, currentColor 45%, var(--line));
+  background: color-mix(in srgb, currentColor 12%, var(--papel));
+}
+.reto-acciones .reto-borrar { margin-left: auto; border-color: transparent; background: transparent; color: var(--apagado); }
+.reto-acciones .reto-borrar:hover { color: light-dark(#983a2b, #ffb6a7); }
+.reto-etiqueta {
+  position: absolute; z-index: 1; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%);
+  width: max-content; padding: 5px 9px; border-radius: 7px; background: var(--aviso-fondo); color: var(--cream);
+  box-shadow: var(--sombra); font-size: 13px; line-height: 1.3; opacity: 0; pointer-events: none;
+}
+.reto-acciones .icon:first-child .reto-etiqueta { left: 0; transform: none; }
+.reto-borrar .reto-etiqueta { left: auto; right: 0; transform: none; }
+.reto-acciones .icon:focus-visible .reto-etiqueta { opacity: 1; }
+@media (hover: hover) {
+  .reto-acciones .icon:hover .reto-etiqueta { opacity: 1; }
+}
+.retos-locales:has(input:checked) .reto-acciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(88px, 100%), 1fr)); }
+.retos-locales:has(input:checked) .reto-acciones .icon { width: 100%; height: 100%; flex-direction: column; gap: 4px; margin: 0; }
+.retos-locales:has(input:checked) .reto-etiqueta {
+  position: static; transform: none; opacity: 1; width: auto; padding: 0; background: transparent; box-shadow: none; color: inherit;
+}
+@media (max-width: 700px) and (orientation: portrait) {
+  [data-destino=biblioteca] #interfaz { grid-template: 'cabecera' auto 'retos' minmax(0, 1fr) 'mesas' auto / minmax(0, 1fr); }
+  [data-destino=biblioteca] #interfaz:has(.gestion) { grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-areas: 'cabecera' 'gestion' 'retos' 'mesas'; }
+  [data-destino=biblioteca] .gestion { justify-self: start; }
+}
 dialog.author-dialog { width: min(680px, calc(100vw - 32px)); max-width: none; }
 .author-dialog form { display: grid; gap: 16px; }
 .author-dialog label { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; gap: 6px; margin: 0; min-height: 0; border: 0; }
@@ -552,7 +614,6 @@ dialog.author-dialog { width: min(680px, calc(100vw - 32px)); max-width: none; }
 .author-stock input { max-width: 75px; }
 .author-status { padding: 12px; border-radius: 8px; background: #8881; }
 @media (max-width: 700px) {
-  .retos-locales { top: calc(var(--arriba) + 118px); max-height: 28dvh; }
   .author-dialog .author-stock { display: flex; flex-wrap: wrap; }
 }
 

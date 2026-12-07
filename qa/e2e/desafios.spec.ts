@@ -115,6 +115,60 @@ test('Mis desafíos mantiene texto legible en ambos temas, vacío y con contenid
       }
     }
   }
+  const editar=panel.getByRole('button',{name:'Editar desafío', exact:true})
+  const etiqueta=editar.getByText('Editar desafío')
+  await editar.hover()
+  await expect(etiqueta).toHaveCSS('opacity','1')
+  await expect(etiqueta).toBeInViewport({ratio:1})
+  await page.mouse.move(0,0)
+  await expect(etiqueta).toHaveCSS('opacity','0')
+  await panel.getByRole('checkbox',{name:'Mostrar nombres de las acciones'}).press('Tab')
+  await expect(editar).toBeFocused()
+  await expect(etiqueta).toHaveCSS('opacity','1')
+})
+
+test.describe('Mis desafíos en pantalla táctil', () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 640 } })
+  test('permite consultar las seis acciones antes de tocar una', async ({ page }, info) => {
+    await biblioteca(page)
+    const d = reto()
+    d.nombre = 'A los saltos'
+    await importar(page,d)
+    await page.getByRole('button',{name:'Certificar solución'}).click()
+    await expect(page.locator('.author-status')).toContainText('Solución certificada en tres intentos')
+    await page.evaluate(async borrador => {
+      const retos = window.tukiRevision.desafios()
+      await retos.abrir()
+      const [id] = retos.listado.keys()
+      const certificado = await retos.cargar(id)
+      await retos.completar(certificado.documento)
+      await retos.guardar({ ...borrador, nombre: 'Ciudad de cajas' })
+    }, reto())
+    await page.getByRole('button',{name:'Cerrar',exact:true}).click()
+    const panel = page.getByRole('region',{name:'Mis desafíos'})
+    const ficha = panel.getByRole('article',{name:'A los saltos'})
+    await expect(ficha).toContainText('Completado')
+    const nombres = ['Jugar','Editar desafío','Exportar','Mis soluciones','Solución del autor','Borrar']
+    for (const nombre of nombres) {
+      const boton = ficha.getByRole('button',{name:nombre,exact:true})
+      await expect(boton.locator('svg')).toBeVisible()
+      await expect(boton.getByText(nombre,{exact:true})).toHaveCSS('opacity','0')
+      const caja = await boton.boundingBox()
+      expect(caja!.width).toBeGreaterThanOrEqual(44)
+      expect(caja!.height).toBeGreaterThanOrEqual(44)
+    }
+    await panel.screenshot({path: info.outputPath('mis-desafios-tactil.png')})
+    const ayuda = panel.getByRole('checkbox',{name:'Mostrar nombres de las acciones'})
+    await ayuda.tap()
+    for (const nombre of nombres) {
+      const etiqueta = ficha.getByRole('button',{name:nombre,exact:true}).getByText(nombre,{exact:true})
+      await expect(etiqueta).toHaveCSS('opacity','1')
+      await expect(etiqueta).toBeInViewport({ratio:1})
+    }
+    await ayuda.tap()
+    await ficha.getByRole('button',{name:'Mis soluciones'}).tap()
+    await expect(page.getByRole('dialog',{name:'Mis soluciones'})).toContainText('A los saltos')
+  })
 })
 
 test('certifica, exporta y conserva un borrador; cambiar reglas invalida la certificación',async({page})=>{
