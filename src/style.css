@@ -164,17 +164,17 @@ button:not(.primary, .texto):hover:enabled { background-color: var(--hover); }
 button:focus-visible { outline-offset: -4px; }
 button:enabled:hover { box-shadow: 0 2px 5px #5c3c2328; }
 button[aria-disabled=true], [data-bloqueada] { color: var(--apagado); }
-.utilities, .cam-controls, .game-id, .acciones, .gestion, .result-tools, .edit-tools, .pieces {
+.utilities, .cam-controls, .velocidad-visor, .game-id, .acciones, .gestion, .result-tools, .edit-tools, .pieces {
   display: flex; align-items: center; gap: 6px;
 }
-.utilities, .cam-controls, .game-id, .inventory, .edit-tools, .result-tools, .test-state, .creation, .gestion {
+.utilities, .cam-controls, .velocidad-visor, .game-id, .inventory, .edit-tools, .result-tools, .test-state, .creation, .gestion {
   padding: 4px; background: var(--papel); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--sombra);
 }
-.utilities, .cam-controls { gap: 1px; }
+.utilities, .cam-controls, .velocidad-visor { gap: 1px; }
 .cam-controls { flex-shrink: 0; }
-.cam-controls [aria-pressed=true], .cam-controls [aria-pressed=true]:hover:enabled { background: var(--teal); color: var(--cream); }
+:is(.cam-controls, .velocidad-visor) [aria-pressed=true], :is(.cam-controls, .velocidad-visor) [aria-pressed=true]:hover:enabled { background: var(--teal); color: var(--cream); }
 canvas.desplazar-vista { cursor: grab; }
-.utilities button, .cam-controls button, .game-id button, .edit-tools button { border-color: transparent; }
+.utilities button, .cam-controls button, .velocidad-visor button, .game-id button, .edit-tools button { border-color: transparent; }
 #interfaz > .utilities { position: absolute; right: var(--derecha); top: var(--arriba); }
 .portada { position: absolute; left: 8%; top: 50%; transform: translateY(-50%); }
 .portada h1 svg { display: block; width: clamp(175px, 22vw, 320px); }
@@ -226,6 +226,9 @@ canvas.desplazar-vista { cursor: grab; }
 .edit-tools button { padding-inline: 9px; }
 .active { background: var(--teal) !important; color: var(--cream); }
 .push { flex: none; margin-left: auto; min-height: 52px; padding-inline: 19px; }
+.reproduccion-visor { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.velocidad-visor button { padding-inline: 10px; white-space: nowrap; }
+.velocidad-visor button[aria-pressed=true] { border-color: var(--seleccion-borde); }
 .test-state { padding: 9px 14px; min-width: 0; overflow-wrap: anywhere; }
 .test-state h2 { font-size: clamp(17px, 2vw, 28px); line-height: 1.12; }
 .test-state .tray-label { padding-left: 0; }
@@ -386,6 +389,7 @@ dialog .edit-tools { box-shadow: none; border: 0; }
   .edit-tools:has(.icon) [data-action=trazar] span { display: none; }
   .push { min-width: 87px; padding-inline: 8px; }
   .tray:has(.test-state) { flex-direction: column; align-items: stretch; }
+  .reproduccion-visor { margin-left: 0; }
   .result-tools { margin: 0; justify-content: flex-start; }
   .result-tools button { font-size: 13px; padding-inline: 8px; }
   .selector { gap: 8px; }

@@ -890,17 +890,27 @@ function accionPartida(accion: string) {
   if (controlesRapidos()) focoMesa()
   return true
 }
+function bandejaVisor(el: HTMLElement) {
+  if (!el.firstElementChild) {
+    el.innerHTML = '<div class="test-state"><h2></h2></div><div class="reproduccion-visor">' +
+      '<div class="velocidad-visor" role="group" aria-label="Velocidad de reproducción">' +
+      button('velocidad-normal', 'Normal 1×') + button('velocidad-lenta', 'Lenta ¼×') + '</div>' +
+      button('empujar', 'Empujar', '', 'push primary') + '</div>'
+  }
+  el.querySelector('h2')!.textContent = fase === 'resultado' ? (sim?.result === 'victoria' ? 'Meta alcanzada' : 'Cadena detenida') :
+    fase === 'prueba' ? 'Prueba en curso' : 'Solución · Solo lectura'
+  el.querySelector('[data-action=velocidad-normal]')!.setAttribute('aria-pressed', String(velocidad === 1))
+  el.querySelector('[data-action=velocidad-lenta]')!.setAttribute('aria-pressed', String(velocidad === .25))
+  const accion = accionEspacio()
+  const principal = el.querySelector<HTMLButtonElement>('.push')!
+  principal.dataset.action = accion
+  principal.textContent = accion === 'repetir' ? 'Repetir' : accion === 'editar' ? 'Detener' : 'Empujar'
+  principal.disabled = !cargado
+}
 function bandeja() {
   const el = document.querySelector<HTMLElement>('#bandeja')
   if (!el) return
-  if (modoRevision) {
-    const accion = accionEspacio()
-    el.innerHTML = '<div class="test-state"><h2>' + (fase === 'resultado' ? (sim?.result === 'victoria' ? 'Meta alcanzada' : 'Cadena detenida') :
-      fase === 'prueba' ? 'Prueba en curso' : 'Solución · Solo lectura') + '</h2></div>' +
-      button(accion, accion === 'repetir' ? 'Repetir' : accion === 'editar' ? 'Detener' : 'Empujar', '', 'push primary')
-    el.querySelector('button')!.disabled = !cargado
-    return
-  }
+  if (modoRevision) return bandejaVisor(el)
   const rapido = controlesRapidos()
   const focoAccion = el.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.action : undefined
   el.classList.toggle('quick-tray', rapido)
@@ -1319,7 +1329,7 @@ function probar(repeticion = false) {
   colocarVarias = false
   if (!repeticion) {
     ultimo = structuredClone(editor.armado)
-    velocidad = 1
+    if (!modoRevision) velocidad = 1
   }
   limpiarIntento()
   sim = new Simulation(nivel, ultimo!, ++numeroIntento)
@@ -1728,6 +1738,11 @@ async function accionClick(ev: MouseEvent) {
     }
     case 'velocidad':
       velocidad = velocidad === 1 ? 0.25 : 1
+      bandeja()
+      break
+    case 'velocidad-normal':
+    case 'velocidad-lenta':
+      velocidad = a === 'velocidad-lenta' ? 0.25 : 1
       bandeja()
       break
   }

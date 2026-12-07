@@ -192,9 +192,13 @@ test('la música continúa en el historial y el visor mientras se congela el son
   await lista.getByRole('button', { name: 'Revisar' }).click()
   const visor = page.frameLocator('iframe')
   await visor.getByRole('button', { name: 'Vista superior' }).click()
+  await visor.getByRole('button', { name: 'Lenta ¼×' }).click()
   await visor.locator('body').evaluate(() => window.medirMesa())
   await visor.getByRole('button', { name: 'Empujar' }).click()
   await expect.poll(() => visor.locator('body').evaluate(() => window.medirMesa())).toBeGreaterThan(.005)
+  expect(await page.evaluate(() => window.transporte.playbackRate)).toBe(1)
+  expect(await musica()).toMatchObject({ pista: alAbrir.pista, pausas: alAbrir.pausas, reproductores: 1 })
+  await visor.getByRole('button', { name: 'Normal 1×' }).click()
   await expect(visor.getByRole('heading', { name: 'Meta alcanzada' })).toBeVisible()
   expect(await visor.locator('body').evaluate(() => ({
     reproductores: window.reproductoresMusica, pistas: performance.getEntriesByType('resource').filter(r => r.name.includes('/music/')).length,

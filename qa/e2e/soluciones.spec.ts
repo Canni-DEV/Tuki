@@ -95,6 +95,51 @@ test('revisar y volver a probar A conserva la edición B y el progreso después 
   expect(await page.evaluate(() => window.tukiPrueba.progreso())).toContain('recta')
 })
 
+test('el visor cambia entre 1× y ¼× desde el mismo paso y conserva la velocidad al repetir', async ({ page, pausarPartida }) => {
+  await abrirRevision(page)
+  await page.evaluate(() => window.tukiQA.cargar('recta'))
+  await ganar(page)
+  await boton(page, 'Historial de soluciones').click()
+  const ficha = page.getByRole('dialog', { name: 'Historial de soluciones' }).locator('article')
+  await expect(ficha).toHaveCount(1)
+  // Open the saved solution with the QA clock probe to measure actual physics steps.
+  const id = (await ficha.getAttribute('data-id'))!
+  await page.goto('./?revision&miSolucion=' + encodeURIComponent(id))
+  const empujar = boton(page, 'Empujar')
+  const normal = boton(page, 'Normal 1×'), lenta = boton(page, 'Lenta ¼×')
+  await expect(empujar).toBeEnabled()
+  await expect(normal).toHaveAttribute('aria-pressed', 'true')
+  await pausarPartida()
+  const paso = () => page.evaluate(() => window.tukiQA.estado().paso)
+  async function pasosEn320ms() {
+    const inicio = await paso()
+    await page.clock.runFor(320)
+    return (await paso()) - inicio
+  }
+  await lenta.press('Space')
+  await expect(lenta).toBeFocused()
+  await empujar.press('Enter')
+  const pasosLentos = await pasosEn320ms()
+  expect(pasosLentos).toBeGreaterThanOrEqual(9)
+  expect(pasosLentos).toBeLessThanOrEqual(10)
+  await normal.press('Enter')
+  expect(await paso()).toBe(pasosLentos)
+  const pasosNormales = await pasosEn320ms()
+  expect(pasosNormales).toBeGreaterThanOrEqual(38)
+  expect(pasosNormales).toBeLessThanOrEqual(39)
+  await lenta.press('Enter')
+  expect(await paso()).toBe(pasosLentos + pasosNormales)
+  await page.clock.resume()
+  await expect(page.getByRole('heading', { name: 'Meta alcanzada' })).toBeVisible({ timeout: 45000 })
+  await page.clock.pauseAt(new Date('2026-01-01T02:00:00Z'))
+  await boton(page, 'Repetir').press('Enter')
+  await expect(lenta).toHaveAttribute('aria-pressed', 'true')
+  expect(await pasosEn320ms()).toBe(pasosLentos)
+  await boton(page, 'Detener').press('Enter')
+  await empujar.press('Enter')
+  expect(await pasosEn320ms()).toBe(pasosLentos)
+})
+
 test('el historial pausa una cadena durante la revisión y retoma desde el mismo paso', async ({ page, pausarPartida }) => {
   await abrirRevision(page)
   await page.evaluate(() => window.tukiQA.cargar('recta'))
