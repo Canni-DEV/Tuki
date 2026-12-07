@@ -106,8 +106,56 @@ test('la llegada a la mesa 05 deja fuera de cuadro el origen y solo dibuja las d
 declare global {
   interface Window {
     fotogramasMesas: { total: number; origenEnCuadro: boolean; sombraCompleta: boolean; mapa: string; area: number }[]
+    posesArmadoVisible: number[][]
   }
 }
+
+test('el selector muestra el armado guardado del desafío y su variante desde una sesión nueva', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.tukiPrueba.sembrar({ completados: ['recta', 'curva', 'libro', 'taza-llave'], audio: false, movimiento: 'reducido' })
+    const hook = new EventTarget()
+    hook.addEventListener('observe', event => {
+      const scene = (event as CustomEvent).detail as Scene
+      if (!scene.isScene) return
+      scene.onAfterRender = () => {
+        if (!scene.userData.tukiFondo) return
+        const poses: number[][] = []
+        scene.traverseVisible(objeto => {
+          if (objeto.userData.activo) poses.push([...objeto.position.toArray(), objeto.rotation.y])
+        })
+        window.posesArmadoVisible = poses
+      }
+    })
+    Object.assign(window, { __THREE_DEVTOOLS__: hook })
+  })
+  await abrirRevision(page)
+  async function guardarArmado(nombre: string) {
+    await page.evaluate(nombre => window.tukiQA.cargar(nombre), nombre)
+    await page.getByRole('button', { name: 'Más acciones' }).click()
+    await page.getByRole('button', { name: 'Retirar todas' }).click()
+    await expect.poll(() => page.evaluate(() => window.tukiQA.estado().armado.piezas.length)).toBe(0)
+    await page.keyboard.press('Control+z')
+    await expect.poll(() => page.evaluate(() => window.tukiQA.estado().armado.piezas.length)).toBeGreaterThan(0)
+    await expect(page.locator('.save-status')).toBeHidden()
+    return page.evaluate(() => window.tukiQA.estado().armado.piezas.map(p => [...p.posicion, p.giroY * (Math.PI / 180)]))
+  }
+  const base = await guardarArmado('taza-mixta')
+  const variante = await guardarArmado('llave-abierta')
+  const visibles = () => page.evaluate(() => window.posesArmadoVisible)
+  await page.getByRole('button', { name: 'Volver a desafíos' }).click()
+  await expect.poll(visibles).toEqual(variante)
+
+  await page.reload()
+  await page.getByRole('button', { name: 'Desafíos', exact: true }).click()
+  await expect.poll(visibles).toEqual(base)
+  await page.getByRole('button', { name: 'La llave de paso', exact: true }).click()
+  await expect.poll(visibles).toEqual(variante)
+  await page.locator('[data-level=recta]').click()
+  await expect.poll(visibles).toEqual([])
+  await page.locator('[data-level=taza]').click()
+  await page.getByRole('button', { name: 'La llave de paso', exact: true }).click()
+  await expect.poll(visibles).toEqual(variante)
+})
 
 test('el atril conserva el canvas, oculta los bloqueos y acepta cambios durante el viaje', async ({ page }) => {
   await abrirRevision(page)

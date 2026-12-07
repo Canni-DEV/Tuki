@@ -371,7 +371,14 @@ async function selector(n = proximo(preferencias) ?? campana[0]) {
   pantalla('desafios', desafios(preferencias, n))
   interfaz.querySelector('.ficha[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   document.title = 'Desafíos · Tuki'
-  const visual = await preparar('seleccion', () => selector(n), n, editores.get(n.id)?.armado)
+  let armado = editores.get(n.id)?.armado
+  if (!armado) {
+    const solicitud = token
+    const opciones = await borradoresCampana(n).catch(() => [])
+    if (solicitud !== token) return
+    armado = borradorPrincipal(opciones, n)?.armado
+  }
+  const visual = await preparar('seleccion', () => selector(n), n, armado)
   if (visual && nivelElegido === n && destino === 'desafios') precargar(n)
 }
 function libre(n: Nivel) {
@@ -689,9 +696,12 @@ async function entrarEnPartida(n: Nivel, interno: boolean) {
   redibujar()
   if (controlesRapidos() && !dialog.open) focoMesa()
 }
+function borradorPrincipal(opciones: BorradorCampana[], n: Nivel) {
+  return opciones.find(b => b.id === idBorrador(n)) ?? opciones[0]
+}
 function elegirBorrador(opciones: BorradorCampana[], n: Nivel): Promise<BorradorCampana> {
   return new Promise(resolve => {
-    const principal = opciones.find(b => b.id === idBorrador(n)) ?? opciones[0]
+    const principal = borradorPrincipal(opciones, n)
     let elegido = principal
     dialog.innerHTML = '<h2>Continuar intento</h2><p>Hay armados guardados desde distintas pestañas.</p>'
     for (const b of opciones) {
