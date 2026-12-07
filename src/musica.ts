@@ -65,13 +65,12 @@ export class Musica {
       void this.elemento.play().catch(() => {})
     }
   }
-  mezclar(enPrueba: boolean, espera = 0) {
+  mezclar(enPrueba: boolean) {
     const ahora = this.ctx.currentTime
     const gain = this.atenuacion.gain
     const actual = gain.value
     gain.cancelScheduledValues(ahora)
     gain.setValueAtTime(actual, ahora)
-    if (espera > 0) gain.setValueAtTime(actual, ahora + espera)
-    gain.linearRampToValueAtTime(enPrueba ? 10 ** (-12 / 20) : 1, ahora + espera + (enPrueba ? .15 : .8))
+    gain.linearRampToValueAtTime(enPrueba ? 10 ** (-12 / 20) : 1, ahora + (enPrueba ? .15 : .8))
   }
 }

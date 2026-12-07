@@ -11,6 +11,9 @@ declare global {
     transporte: HTMLMediaElement
     gananciasMusica: () => number[]
     volumenesAudio: () => number[]
+    reproductoresMusica: number
+    pausasMusica: number
+    fraseEnPausa: () => { reloj: number; estado: AudioContextState; terminada: boolean }
     activarCanales: () => void
     medirMesa: () => Promise<number>
     frasesVictoria: () => { archivo: string; coincide: boolean; desde: number; duracion: number; termino: boolean }[]
@@ -19,23 +22,34 @@ declare global {
 async function observar(page: Page) {
   await page.addInitScript((codigo: string) => {
     const conexiones = new WeakMap<AudioNode, AudioNode>()
-    const familias: GainNode[] = []
-    window.volumenesAudio = () => familias.map(nodo => Math.round(nodo.gain.value * 100))
+    const canales: GainNode[] = []
+    let contextoMusica: BaseAudioContext | undefined
+    const canalesMesa = () => canales.filter(n => n.context !== contextoMusica)
+    window.reproductoresMusica = 0
+    window.pausasMusica = 0
+    window.volumenesAudio = () => {
+      const [musica, ambiente, interfaz] = canales.filter(n => n.context === contextoMusica)
+      const [mesa, remate] = canalesMesa()
+      return [musica, mesa, ambiente, interfaz, remate].map(n => Math.round(n.gain.value * 100))
+    }
     // Idle buses can skip rendering their AudioParams until the next sound arrives.
     window.activarCanales = () => {
-      const referencia = familias[0].context.createConstantSource()
-      referencia.offset.value = .000001
-      for (const familia of familias) referencia.connect(familia)
-      referencia.start()
+      for (const canal of canales) {
+        const referencia = canal.context.createConstantSource()
+        referencia.offset.value = .000001
+        referencia.connect(canal)
+        referencia.start()
+      }
     }
     let medidor: AudioWorkletNode
     window.medirMesa = async () => {
       if (!medidor) {
-        const ctx = familias[1].context
+        const [mesa] = canalesMesa()
+        const ctx = mesa.context
         const url = URL.createObjectURL(new Blob([codigo], { type: 'text/javascript' }))
         try { await ctx.audioWorklet.addModule(url) } finally { URL.revokeObjectURL(url) }
         medidor = new AudioWorkletNode(ctx, 'medidor-mesa')
-        familias[1].connect(medidor).connect(ctx.destination)
+        mesa.connect(medidor).connect(ctx.destination)
       }
       return new Promise<number>(resolve => {
         medidor.port.onmessage = event => resolve(event.data)
@@ -45,7 +59,7 @@ async function observar(page: Page) {
     const conectar = AudioNode.prototype.connect
     AudioNode.prototype.connect = function (this: AudioNode, ...args: unknown[]) {
       if (args[0] instanceof AudioNode) {
-        if (this instanceof GainNode && conexiones.get(args[0]) instanceof DynamicsCompressorNode) familias.push(this)
+        if (this instanceof GainNode && conexiones.get(args[0]) instanceof DynamicsCompressorNode) canales.push(this)
         conexiones.set(this, args[0])
       }
       return Reflect.apply(conectar, this, args)
@@ -53,6 +67,9 @@ async function observar(page: Page) {
     const crear = AudioContext.prototype.createMediaElementSource
     AudioContext.prototype.createMediaElementSource = function (elemento) {
       window.transporte = elemento
+      window.reproductoresMusica++
+      contextoMusica = this
+      elemento.addEventListener('pause', () => window.pausasMusica++)
       const fuente = crear.call(this, elemento)
       window.gananciasMusica = () => {
         const valores: number[] = []
@@ -78,7 +95,8 @@ test('cuatro volúmenes independientes se aplican con el teclado y sobreviven al
     await expect(slider).toHaveValue(String(mezcla[i]))
     await slider.press('Home')
     for (let j = 0; j < 4; j++) await expect(sliders.nth(j)).toHaveValue(String(j === i ? 0 : mezcla[j]))
-    await expect.poll(() => page.evaluate(() => window.volumenesAudio())).toEqual(mezcla.map((v, j) => j === i ? 0 : v))
+    const actuales = mezcla.map((v, j) => j === i ? 0 : v)
+    await expect.poll(() => page.evaluate(() => window.volumenesAudio())).toEqual([...actuales, actuales[3]])
     await slider.press('ArrowRight')
     mezcla[i] = 1
     await expect(slider).toHaveAttribute('aria-valuetext', '1 %')
@@ -90,7 +108,7 @@ test('cuatro volúmenes independientes se aplican con el teclado y sobreviven al
   await page.getByRole('button', { name: 'Activar sonido' }).click()
   await page.getByRole('button', { name: 'Preferencias' }).click()
   for (let i = 0; i < 4; i++) await expect(sliders.nth(i)).toHaveValue('1')
-  await expect.poll(() => page.evaluate(() => window.volumenesAudio())).toEqual(mezcla)
+  await expect.poll(() => page.evaluate(() => window.volumenesAudio())).toEqual([...mezcla, mezcla[3]])
 })
 
 test('la lista alterna los dos MP3 y mantiene posición, tempo y mezcla al navegar', async ({ page, pausarPartida }) => {
@@ -134,6 +152,63 @@ test('la lista alterna los dos MP3 y mantiene posición, tempo y mezcla al naveg
   const posicion = await page.evaluate(() => window.transporte.currentTime)
   await page.evaluate(() => { Reflect.deleteProperty(document, 'hidden'); document.dispatchEvent(new Event('visibilitychange')) })
   await expect.poll(() => page.evaluate(() => window.transporte.currentTime)).toBeGreaterThan(posicion)
+})
+
+test('la música continúa en el historial y el visor mientras se congela el sonido de la cadena original', async ({ page }) => {
+  await observar(page)
+  await page.getByRole('button', { name: 'Desafíos', exact: true }).click()
+  await expect.poll(() => page.evaluate(() => window.transporte.currentTime)).toBeGreaterThan(0)
+  const musica = () => page.evaluate(() => ({
+    pista: window.transporte.currentSrc, tiempo: window.transporte.currentTime,
+    pausas: window.pausasMusica, reproductores: window.reproductoresMusica,
+  }))
+  const inicial = await musica()
+  await page.getByRole('button', { name: 'Mis soluciones', exact: true }).click()
+  await expect.poll(async () => (await musica()).tiempo).toBeGreaterThan(inicial.tiempo)
+  await page.getByRole('button', { name: 'Cerrar', exact: true }).click()
+  await page.evaluate(() => window.tukiQA.cargar('recta'))
+  // Open the history during an actual sustained sound, before the victory tail can end.
+  await page.evaluate(() => {
+    const start = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      start.apply(this, args)
+      if (!this.buffer || Math.abs(this.buffer.duration - 6.9435) > .001) return
+      AudioBufferSourceNode.prototype.start = start
+      let terminada = false
+      this.addEventListener('ended', () => { terminada = true })
+      window.fraseEnPausa = () => ({ reloj: this.context.currentTime, estado: this.context.state, terminada })
+      queueMicrotask(() => document.querySelector<HTMLButtonElement>('[data-action=historial]')!.click())
+    }
+  })
+  await page.getByRole('button', { name: 'Empujar', exact: true }).click()
+  const lista = page.getByRole('dialog', { name: 'Historial de soluciones' })
+  const frase = () => page.evaluate(() => window.fraseEnPausa())
+  await expect(lista).toBeVisible()
+  await expect.poll(async () => (await frase()).estado).toBe('suspended')
+  const congelada = await frase(), paso = await page.evaluate(() => window.tukiQA.estado().paso)
+  expect(congelada.terminada).toBe(false)
+  const alAbrir = await musica()
+  const nivelMusica = await page.evaluate(() => window.gananciasMusica()[1])
+  await lista.getByRole('button', { name: 'Revisar' }).click()
+  const visor = page.frameLocator('iframe')
+  await visor.getByRole('button', { name: 'Vista superior' }).click()
+  await visor.locator('body').evaluate(() => window.medirMesa())
+  await visor.getByRole('button', { name: 'Empujar' }).click()
+  await expect.poll(() => visor.locator('body').evaluate(() => window.medirMesa())).toBeGreaterThan(.005)
+  await expect(visor.getByRole('heading', { name: 'Meta alcanzada' })).toBeVisible()
+  expect(await visor.locator('body').evaluate(() => ({
+    reproductores: window.reproductoresMusica, pistas: performance.getEntriesByType('resource').filter(r => r.name.includes('/music/')).length,
+  }))).toEqual({ reproductores: 0, pistas: 0 })
+  await page.getByRole('button', { name: 'Volver', exact: true }).click()
+  expect(await frase()).toEqual(congelada)
+  expect(await page.evaluate(() => window.tukiQA.estado().paso)).toBe(paso)
+  expect(await page.evaluate(() => window.gananciasMusica()[1])).toBeCloseTo(nivelMusica, 3)
+  expect((await musica()).tiempo).toBeGreaterThan(alAbrir.tiempo)
+  await lista.getByRole('button', { name: 'Cerrar', exact: true }).click()
+  await expect.poll(async () => (await frase()).reloj).toBeGreaterThan(congelada.reloj)
+  await expect.poll(() => page.evaluate(() => window.tukiQA.estado().paso)).toBeGreaterThan(paso)
+  await expect.poll(async () => (await frase()).terminada, { timeout: 10000 }).toBe(true)
+  expect(await musica()).toMatchObject({ pista: inicial.pista, pausas: inicial.pausas, reproductores: 1 })
 })
 
 test('una pista que falta da paso a la otra', async ({ page }) => {
@@ -189,6 +264,14 @@ for (const [pista, breve] of [
     // The result is usable while the full phrase plays, with the existing music attenuation.
     await expect(page.getByRole('button', { name: 'Repetir', exact: true })).toBeEnabled()
     expect(await page.evaluate(() => window.gananciasMusica()[1])).toBeCloseTo(10 ** (-12 / 20), 3)
+    if (pista === 'Pregunta y Respuesta.mp3') {
+      await page.getByRole('button', { name: 'Historial de soluciones', exact: true }).click()
+      const desde = await page.evaluate(() => window.transporte.currentTime)
+      await expect.poll(() => page.evaluate(() => window.transporte.currentTime), { timeout: 12000 }).toBeGreaterThan(desde + primera[0].duracion)
+      expect(await page.evaluate(() => window.frasesVictoria()[0].termino)).toBe(false)
+      expect(await page.evaluate(() => window.gananciasMusica()[1])).toBeCloseTo(10 ** (-12 / 20), 3)
+      await page.getByRole('dialog', { name: 'Historial de soluciones' }).getByRole('button', { name: 'Cerrar' }).click()
+    }
     await expect.poll(() => page.evaluate(() => window.frasesVictoria()[0].termino)).toBe(true)
     await expect.poll(() => page.evaluate(() => window.gananciasMusica()[1])).toBeCloseTo(1, 3)
     await page.getByRole('button', { name: 'Repetir', exact: true }).click()

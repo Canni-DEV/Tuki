@@ -1,5 +1,5 @@
 import { Musica, precargarRespuestas } from './musica'
-import { familias, type Familia, type Preferencias } from './progreso'
+import type { Familia, Preferencias } from './progreso'
 import type { Rodadura, SimEvent } from './simulation'
 import type { Vec3 } from './types'
 
@@ -41,10 +41,46 @@ function impacto(a: string, b: string): Efecto {
 const superficies: Record<string, number> = { book: 285, ramp: 640, funnel: 1620, channel: 1140, bend: 1320, tray: 340 }
 type Ruido = { source: AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode; pan: StereoPannerNode }
 
+/** Each output has its own clock. Suspending the table preserves even scheduled envelopes and looping sources. */
+class SalidaAudio {
+  readonly ctx = new AudioContext()
+  readonly canales = new Map<Familia, GainNode>()
+  private master = this.ctx.createGain()
+  private activa = true
+
+  constructor(preferencias: Preferencias, familias: Familia[]) {
+    this.master.gain.value = preferencias.audio ? .75 : 0
+    const limitador = this.ctx.createDynamicsCompressor()
+    limitador.threshold.value = -5
+    limitador.knee.value = 3
+    limitador.ratio.value = 12
+    this.master.connect(limitador).connect(this.ctx.destination)
+    for (const familia of familias) {
+      const canal = this.ctx.createGain()
+      canal.gain.value = preferencias.volumenes[familia] / 100
+      canal.connect(this.master)
+      this.canales.set(familia, canal)
+    }
+  }
+  actualizar(p: Preferencias, familia?: Familia) {
+    if (familia) this.canales.get(familia)?.gain.setTargetAtTime(p.volumenes[familia] / 100, this.ctx.currentTime, .008)
+    else this.master.gain.setTargetAtTime(p.audio ? .75 : 0, this.ctx.currentTime, .006)
+  }
+  activar(activa: boolean) {
+    const cambio = activa !== this.activa
+    this.activa = activa
+    if (this.ctx.state === 'closed' || (!cambio && this.ctx.state === (activa ? 'running' : 'suspended'))) return
+    void (activa ? this.ctx.resume() : this.ctx.suspend()).then(() => {
+      if (activa !== this.activa) this.activar(this.activa)
+    }).catch(() => {})
+  }
+}
+
 export class Sonido {
-  private ctx?: AudioContext
-  private master?: GainNode
-  private canales = new Map<Familia, GainNode>()
+  private sesion?: SalidaAudio
+  private intento?: SalidaAudio
+  private visibleAhora = true
+  private pausaIntento = false
   private noise?: AudioBuffer
   private musica?: Musica
   private rodando = new Map<string, Ruido>()
@@ -53,63 +89,56 @@ export class Sonido {
   private ultimoContacto = -Infinity
   private frase?: AudioBufferSourceNode
   private finFrase = -Infinity
+  private finDeEfectos?: ConstantSourceNode
   private enPrueba = false
 
-  constructor(private preferencias: Preferencias) {}
+  constructor(private preferencias: Preferencias, private modo: 'juego' | 'visor') {}
 
   iniciar() {
-    if (this.preferencias.audio) void precargarRespuestas()
-    if (document.hidden) return
-    if (!this.ctx) {
-      if (typeof AudioContext === 'undefined') return
-      let c: AudioContext
-      try { c = new AudioContext() } catch { return }
-      this.ctx = c
-      this.master = c.createGain()
-      this.master.gain.value = this.preferencias.audio ? .75 : 0
-      const limitador = c.createDynamicsCompressor()
-      limitador.threshold.value = -5
-      limitador.knee.value = 3
-      limitador.ratio.value = 12
-      this.master.connect(limitador).connect(c.destination)
-      for (const familia of familias) {
-        const canal = c.createGain()
-        canal.gain.value = this.preferencias.volumenes[familia] / 100
-        canal.connect(this.master)
-        this.canales.set(familia, canal)
-      }
+    if (document.hidden || !this.visibleAhora || typeof AudioContext === 'undefined') return
+    if (!this.intento) {
+      try { this.intento = new SalidaAudio(this.preferencias, this.modo === 'visor' ? ['mesa'] : ['mesa', 'interfaz']) }
+      catch { return }
+      const c = this.intento.ctx
       this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate)
       const data = this.noise.getChannelData(0)
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
-      this.ruido('ambiente', 345, .055)
-      this.musica = new Musica(c, this.canales.get('musica')!)
+    }
+    this.intento.activar(!this.pausaIntento)
+    if (this.modo === 'visor') return
+    if (this.preferencias.audio) void precargarRespuestas()
+    if (!this.sesion) {
+      try { this.sesion = new SalidaAudio(this.preferencias, ['musica', 'ambiente', 'interfaz']) }
+      catch { return }
+      this.ruido(this.sesion.canales.get('ambiente')!, 345, .055)
+      this.musica = new Musica(this.sesion.ctx, this.sesion.canales.get('musica')!)
       if (this.enPrueba) this.musica.mezclar(true)
     }
-    if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {})
+    this.sesion.activar(true)
     this.musica?.visible(true)
   }
   actualizar(familia?: Familia) {
-    if (!this.ctx) return
-    if (familia) this.canales.get(familia)!.gain.setTargetAtTime(this.preferencias.volumenes[familia] / 100, this.ctx.currentTime, .008)
-    else this.master!.gain.setTargetAtTime(this.preferencias.audio ? .75 : 0, this.ctx.currentTime, .006)
+    this.sesion?.actualizar(this.preferencias, familia)
+    this.intento?.actualizar(this.preferencias, familia)
   }
-  private ruido(familia: Familia, frecuencia: number, volumen: number): Ruido {
-    const c = this.ctx!, source = c.createBufferSource(), filter = c.createBiquadFilter()
+  private ruido(canal: GainNode, frecuencia: number, volumen: number): Ruido {
+    const c = canal.context, source = c.createBufferSource(), filter = c.createBiquadFilter()
     const gain = c.createGain(), pan = c.createStereoPanner()
     source.buffer = this.noise!
     source.loop = true
     filter.type = 'lowpass'
     filter.frequency.value = frecuencia
     gain.gain.value = volumen
-    source.connect(filter).connect(gain).connect(pan).connect(this.canales.get(familia)!)
+    source.connect(filter).connect(gain).connect(pan).connect(canal)
     source.onended = () => { source.disconnect(); filter.disconnect(); gain.disconnect(); pan.disconnect() }
     source.start(0, Math.random() * this.noise!.duration)
     return { source, filter, gain, pan }
   }
   private golpe(efecto: Efecto, canal: 'mesa' | 'interfaz', volumen: number,
     opciones: { pan?: number; variacion?: number } = {}) {
-    const c = this.ctx
-    if (!c || !this.preferencias.audio || !this.preferencias.volumenes[canal]) return
+    const salida = (canal === 'mesa' ? this.intento : this.sesion)?.canales.get(canal)
+    if (!salida || !this.preferencias.audio || !this.preferencias.volumenes[canal]) return
+    const c = salida.context
     // Limit simultaneous transients but keep an arriving mechanism audible.
     const prioridad = ['llave', 'pestillo', 'tablero', 'pendulo', 'balancin', 'bandeja'].includes(efecto)
     if (this.voces.size >= (canal === 'mesa' ? 20 : 24)) {
@@ -133,7 +162,7 @@ export class Sonido {
     filter.frequency.value = hz * 2.4
     tono.connect(cuerpo).connect(env)
     noise.connect(filter).connect(roce).connect(env)
-    env.connect(pan).connect(this.canales.get(canal)!)
+    env.connect(pan).connect(salida)
     pan.pan.value = opciones.pan ?? 0
     env.gain.setValueAtTime(.0001, t)
     env.gain.exponentialRampToValueAtTime(volumen, t + .002)
@@ -158,7 +187,7 @@ export class Sonido {
     this.musica?.mezclar(true)
   }
   evento(e: SimEvent, paneo: (pos: Vec3) => number) {
-    if (!this.ctx) return
+    if (!this.intento) return
     let efecto: Efecto
     let volumen = .31, variacion = 1
     switch (e.tipo) {
@@ -181,12 +210,13 @@ export class Sonido {
       }
       default: return
     }
-    this.ultimoContacto = this.ctx.currentTime
+    this.ultimoContacto = this.intento.ctx.currentTime
     this.golpe(efecto, 'mesa', volumen, { pan: e.posicion ? paneo(e.posicion) : 0, variacion })
   }
   rodar(bolitas: ReadonlyMap<string, Rodadura>, paneo: (pos: Vec3) => number) {
-    const c = this.ctx
-    if (!c) return
+    const salida = this.intento?.canales.get('mesa')
+    if (!salida) return
+    const c = salida.context
     const audibles = this.preferencias.audio && this.preferencias.volumenes.mesa
       ? [...bolitas].filter(([, r]) => r.velocidad > .015).sort((a, b) => b[1].velocidad - a[1].velocidad).slice(0, 6) : []
     const activas = new Set(audibles.map(([id]) => id))
@@ -198,7 +228,7 @@ export class Sonido {
     }
     for (const [id, r] of audibles) {
       let voz = this.rodando.get(id)
-      if (!voz) { voz = this.ruido('mesa', 600, 0); this.rodando.set(id, voz) }
+      if (!voz) { voz = this.ruido(salida, 600, 0); this.rodando.set(id, voz) }
       voz.filter.frequency.setTargetAtTime((superficies[r.material] ?? 470) + r.velocidad * 540, c.currentTime, .02)
       voz.filter.Q.value = r.material === 'funnel' ? 3 : 1
       voz.gain.gain.setTargetAtTime(Math.min(.23, r.velocidad * .48), c.currentTime, .012)
@@ -206,13 +236,14 @@ export class Sonido {
     }
   }
   victoria(primera: boolean) {
-    const c = this.ctx, muestra = this.musica?.respuesta(primera)
-    if (!c || !muestra || !this.preferencias.audio || !this.preferencias.volumenes.interfaz) return
+    const salida = this.intento?.canales.get('interfaz'), muestra = this.musica?.respuesta(primera)
+    if (!salida || !muestra || !this.preferencias.audio || !this.preferencias.volumenes.interfaz) return
+    const c = salida.context
     const voz = c.createBufferSource()
     voz.buffer = muestra
     const ganancia = c.createGain()
     ganancia.gain.value = .58
-    voz.connect(ganancia).connect(this.canales.get('interfaz')!)
+    voz.connect(ganancia).connect(salida)
     voz.onended = () => {
       voz.disconnect()
       ganancia.disconnect()
@@ -225,13 +256,25 @@ export class Sonido {
     voz.start(c.currentTime, desde)
   }
   resultado() {
-    if (!this.ctx) { this.enPrueba = false; return }
+    if (!this.intento) { this.enPrueba = false; return }
     for (const voz of this.rodando.values()) voz.source.stop()
     this.rodando.clear()
-    const espera = Math.max(0, Math.max(this.ultimoContacto + .35, this.finFrase) - this.ctx.currentTime)
-    this.musica?.mezclar(false, espera)
+    if (!this.musica) return
+    const ctx = this.intento.ctx, fin = Math.max(this.ultimoContacto + .35, this.finFrase)
+    if (fin <= ctx.currentTime) { this.musica.mezclar(false); return }
+    // Release the music duck on the table's clock: a history pause can extend the victory tail.
+    const aviso = ctx.createConstantSource()
+    this.finDeEfectos = aviso
+    aviso.onended = () => { this.finDeEfectos = undefined; this.musica?.mezclar(false) }
+    aviso.start()
+    aviso.stop(fin)
   }
   limpiar() {
+    if (this.finDeEfectos) {
+      this.finDeEfectos.onended = null
+      this.finDeEfectos.stop()
+      this.finDeEfectos = undefined
+    }
     this.frase?.stop()
     this.frase = undefined
     this.finFrase = -Infinity
@@ -245,9 +288,16 @@ export class Sonido {
     if (this.enPrueba) this.musica?.mezclar(false)
     this.enPrueba = false
   }
-  visible(v: boolean) {
-    if (!this.ctx) return
-    void (v ? this.ctx.resume() : this.ctx.suspend()).catch(() => {})
+  visible(v: boolean, pausaIntento: boolean) {
+    this.visibleAhora = v
+    this.pausaIntento = pausaIntento
+    this.intento?.activar(v && !pausaIntento)
+    this.sesion?.activar(v)
     this.musica?.visible(v)
+  }
+  cerrar() {
+    for (const salida of [this.intento, this.sesion]) {
+      if (salida) void salida.ctx.close().catch(() => {})
+    }
   }
 }

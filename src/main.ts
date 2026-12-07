@@ -104,18 +104,19 @@ let nivelElegido: Nivel = campana[0]
 let mesaElegida: string | undefined
 let repetirCarga: () => void
 let pistaTrazo = false
-const preferencias = leer(),
-  sonido = new Sonido(preferencias)
-const paneo = (pos: Vec3) => mesa?.paneo(pos) ?? 0
-// Keyboard, mouse and touch can all be the gesture that unlocks browser audio.
-const activarAudio = () => { if (!historialAbierto && !pausaVisual) sonido.iniciar() }
-document.addEventListener('pointerdown', activarAudio)
-document.addEventListener('pointerup', activarAudio)
-document.addEventListener('keydown', activarAudio)
-const editores = new Map<IdNivel, Editor>()
 const params = new URLSearchParams(location.search)
 const modoQA = params.has('revision')
 const modoRevision = params.has('miSolucion') || params.has('solucionAutor')
+const preferencias = leer(),
+  sonido = new Sonido(preferencias, modoRevision ? 'visor' : 'juego')
+const paneo = (pos: Vec3) => mesa?.paneo(pos) ?? 0
+// Keyboard, mouse and touch can all be the gesture that unlocks browser audio.
+const activarAudio = () => sonido.iniciar()
+document.addEventListener('pointerdown', activarAudio)
+document.addEventListener('pointerup', activarAudio)
+document.addEventListener('keydown', activarAudio)
+if (modoRevision) window.addEventListener('pagehide', ev => { if (!ev.persisted) sonido.cerrar() })
+const editores = new Map<IdNivel, Editor>()
 let armadoRevision: Armado | undefined
 let eventosSolucion: EventoFisico[] | undefined
 const sesionesCampana = new WeakMap<Editor, { id: string; revision: number; ultimo: Armado }>()
@@ -307,7 +308,7 @@ async function preparar(modo: Encuadre, reintentar: () => void, n?: Nivel, armad
     preparandoInicioCalidad=true
     canvas.parentElement!.dataset.preparandoCalidad='true'
   }
-  if (preferencias.audio) void precargarRespuestas()
+  if (!modoRevision && preferencias.audio) void precargarRespuestas()
   const espera = setTimeout(() => {
     if (solicitud !== token) return
     carga.textContent = 'Preparando la mesa…'
@@ -1393,10 +1394,10 @@ function mostrarEstadoVisual() {
   }
 }
 function sincronizarRelojYAudio(contextoPerdido = espacio?.contextoPerdido) {
-  const visible = !document.hidden && !contextoPerdido && !pausaVisual && !historialAbierto
+  const visible = !document.hidden && !contextoPerdido && !pausaVisual
   ultimaMarca = 0
-  sonido.visible(visible)
-  mesa?.reflejoVisible(visible, performance.now())
+  sonido.visible(visible, historialAbierto)
+  mesa?.reflejoVisible(visible && !historialAbierto, performance.now())
 }
 async function consultarHistorial(acceso: HTMLButtonElement, desafio?: DesafioDelHistorial) {
   if (historialAbierto) return
