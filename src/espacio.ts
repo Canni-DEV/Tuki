@@ -2,7 +2,6 @@ import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { niveles } from './levels'
 import { instance, loadModel, tableFrame } from './modelos'
-import { cantidadPortada, dibujarPortada, duracionPortada } from './portada'
 import type { Mesa } from './scene'
 import { contextoDe, type Armado, type IdNivel, type Nivel } from './types'
 import type { PerfilMiniaturas } from './precarga'
@@ -108,18 +107,18 @@ export class Espacio {
   private noche = false
   get oscuro() { return this.noche }
   private distanciaLuz = direccionSol.length()
-  private portada: Parada = { id: 'inicio', grupo: new THREE.Group() }
-  private actual = this.portada
+  private portada?: Promise<Parada>
+  private animacionPortada?: typeof import('./portada')
+  private actual?: Parada
   private salida?: Parada
   private anterior?: Mesa
   private preparandoViaje = false
   private destinoOculto?: THREE.WebGLRenderTarget
   private fila: THREE.Group[] = []
-  private baseLista?: Promise<void>
   private inicioCaida?: number
   private finCaida = false
   private encuadre: Encuadre = 'inicio'
-  private get activa() { return this.actual.mesa }
+  private get activa() { return this.actual?.mesa }
   private viaje?: Viaje
   private solicitud = 0
   private lista = false
@@ -146,7 +145,7 @@ export class Espacio {
     studio.dispose(); generator.dispose()
   }
 
-  constructor(readonly canvas: HTMLCanvasElement, private proyeccionActual: ProyeccionCamara = 'ortografica') {
+  constructor(readonly canvas: HTMLCanvasElement, private proyeccionActual: ProyeccionCamara = 'ortografica', readonly esVisor = false) {
     const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'high-performance' })
     if (!gl) throw new Error('Para jugar Tuki necesitás WebGL 2 con aceleración gráfica.')
     instalarSombrasWebGL()
@@ -186,8 +185,7 @@ export class Espacio {
     // below ground, and transparent overlays can preserve the backdrop mask.
     this.suelo.renderOrder = -9999
     this.suelo.userData.tukiAsset='floor'
-    this.portada.grupo.userData.estacion = this.portada.grupo.uuid
-    this.scene.add(this.fondo.pantalla, this.suelo, this.portada.grupo, this.luz, this.luz.target,
+    this.scene.add(this.fondo.pantalla, this.suelo, this.luz, this.luz.target,
       this.nocturna, this.nocturna.target, this.relleno, this.relleno.target, this.ambiente)
     this.aplicarApariencia(document.documentElement.dataset.apariencia === 'oscuro')
     this.resize()
@@ -209,23 +207,25 @@ export class Espacio {
     this.ambiente.color.setHex(oscuro ? 0xd5cfb9 : 0xfff2d4)
     this.ambiente.groundColor.setHex(oscuro ? 0x68513b : 0x9b7860)
     this.ambiente.intensity = oscuro ? .28 : 1.16
-    this.actual.mesa?.aplicarApariencia(oscuro)
+    this.activa?.aplicarApariencia(oscuro)
     this.salida?.mesa?.aplicarApariencia(oscuro)
     this.actualizarLuz()
   }
 
-  private prepararEspacio() {
-    return this.baseLista ??= Promise.all([loadModel('table'), loadModel('domino')]).then(([mesa, ficha]) => {
-      this.portada.grupo.add(instance(mesa, 'inicio'), tableFrame())
-      for (let i = 0; i < cantidadPortada; i++) {
+  private prepararPortada(): Promise<Parada> {
+    return this.portada ??= Promise.all([loadModel('table'), loadModel('domino'), import('./portada')]).then(([mesa, ficha, animacion]) => {
+      const grupo = new THREE.Group()
+      grupo.add(instance(mesa, 'inicio'), tableFrame())
+      for (let i = 0; i < animacion.cantidadPortada; i++) {
         const pieza = instance(ficha, 'muestra-' + i)
         pieza.name = 'domino-portada-' + i
         this.fila.push(pieza)
-        this.portada.grupo.add(pieza)
+        grupo.add(pieza)
       }
-      dibujarPortada(this.fila, 0)
-      this.invalidar()
-    }).catch(e => { this.baseLista = undefined; throw e })
+      animacion.dibujarPortada(this.fila, 0)
+      this.animacionPortada = animacion
+      return { id: 'inicio' as const, grupo }
+    }).catch(e => { this.portada = undefined; throw e })
   }
 
   cancelarViaje() {
@@ -247,9 +247,8 @@ export class Espacio {
     this.cancelarViaje()
     const solicitud = this.solicitud
     const id = nivel?.id ?? 'inicio'
-    await this.prepararEspacio()
-    if (solicitud !== this.solicitud) return
-    const presentes = this.salida ? [this.actual, this.salida] : [this.actual]
+    const presentes = this.actual ? [this.actual] : []
+    if (this.salida) presentes.push(this.salida)
     const existente = presentes.find(p => p.id === id && p.mesa?.nivel === nivel)
     const guardada = nivel && this.anterior?.nivel === nivel ? this.anterior : undefined
     const modulo = nivel && !existente && !guardada ? await import('./scene') : undefined
@@ -259,9 +258,10 @@ export class Espacio {
       guardada.aplicarApariencia(this.noche)
     }
     const mesa = existente?.mesa ?? guardada ?? (nivel && modulo ? new modulo.Mesa(this, nivel) : undefined)
-    const destino = existente ?? (mesa ? { id, mesa, grupo: mesa.grupo } : this.portada)
+    const destino = existente ?? (mesa ? { id, mesa, grupo: mesa.grupo } : await this.prepararPortada())
+    const edicion = modo === 'juego' && !this.esVisor
     try {
-      await mesa?.preparar(armado?.piezas ?? [], modo === 'juego', () => solicitud === this.solicitud)
+      await mesa?.preparar(armado?.piezas ?? [], edicion, () => solicitud === this.solicitud)
     } catch (e) {
       if (!existente) mesa?.dispose()
       throw e
@@ -272,8 +272,8 @@ export class Espacio {
     }
     const desde = copiar(this.vista)
     // On interruption keep the endpoint nearest the visible camera as the departure.
-    const origen = presentes.reduce((a, b) =>
-      a.grupo.position.distanceToSquared(desde.centro) <= b.grupo.position.distanceToSquared(desde.centro) ? a : b)
+    const origen = presentes.length ? presentes.reduce((a, b) =>
+      a.grupo.position.distanceToSquared(desde.centro) <= b.grupo.position.distanceToSquared(desde.centro) ? a : b) : destino
     const misma = origen.id === id
     this.salida = misma ? presentes.find(p => p.id !== id) : origen
     this.actual = destino
@@ -310,18 +310,19 @@ export class Espacio {
     // Rebase both camera and departure by the same amount. Gameplay stays at local (0, 0, 0).
     desde.centro.sub(baseDestino)
     for (const p of presentes) if (p !== this.salida && p !== destino) this.retirar(p)
-    this.aplicar(desde)
+    this.aplicar(this.lista ? desde : hasta)
     this.scene.updateMatrixWorld(true)
-    if (mesa && !this.contextoPerdido && !this.pausasAnimacion.size && (!existente || modo === 'juego')) {
+    // A viewer opens directly at its final camera. Only navigation needs an offscreen rehearsal.
+    if (!this.esVisor && mesa && !this.contextoPerdido && !this.pausasAnimacion.size && (!existente || modo === 'juego')) {
       this.preparandoViaje = true
       try {
-        await this.calentarDestino(hasta, modo === 'juego' ? mesa.muestrasDeEdicion() : undefined)
+        await this.calentarDestino(hasta, edicion ? mesa.muestrasDeEdicion() : undefined)
       } finally {
         if (solicitud === this.solicitud) this.preparandoViaje = false
       }
       if (solicitud !== this.solicitud) return
     }
-    if (this.lista && !reducido() && !this.pausasAnimacion.size) {
+    if (!this.esVisor && this.lista && !reducido() && !this.pausasAnimacion.size) {
       await new Promise<void>(fin => {
         this.viaje = { desde, hasta, inicio: performance.now(), duracion: misma ? 350 : 700, arco: misma ? 0 : .26, fin }
       })
@@ -552,13 +553,14 @@ export class Espacio {
     this.width = Math.max(1, Math.round(width))
     this.height = Math.max(1, Math.round(height))
     this.renderer.setSize(this.width, this.height, false)
+    if (!this.actual) return
     if (this.viaje) this.viaje.hasta = this.encuadreInicial()
     this.aplicar(this.automatica && !this.viaje ? this.encuadreInicial() : this.acotar(this.vista))
   }
   invalidar() { this.sucia = true }
 
   estadoEntrada() {
-    return { iniciada: this.inicioCaida !== undefined, terminada: this.finCaida, duracion: duracionPortada,
+    return { iniciada: this.inicioCaida !== undefined, terminada: this.finCaida, duracion: this.animacionPortada?.duracionPortada ?? 0,
       tiempo: this.inicioCaida === undefined ? 0 : Math.max(0, (this.pausasAnimacion.size ? this.inicioPausa : performance.now()) - this.inicioCaida),
       poses: this.fila.map(p => [...p.position.toArray(), ...p.quaternion.toArray()]) }
   }
@@ -579,7 +581,7 @@ export class Espacio {
   /** Used by the isolated acceptance scene; shared GLB resources remain cached. */
   dispose() {
     this.cancelarViaje(); this.resizeObserver.disconnect()
-    this.actual.mesa?.dispose(); this.salida?.mesa?.dispose(); this.anterior?.dispose()
+    this.activa?.dispose(); this.salida?.mesa?.dispose(); this.anterior?.dispose()
     this.destinoOculto?.dispose()
     this.entorno?.dispose(); this.suelo.geometry.dispose(); this.fondo.dispose()
     this.luz.shadow.dispose(); this.nocturna.shadow.dispose()
@@ -587,7 +589,7 @@ export class Espacio {
   }
 
   render(t: number) {
-    if (this.contextoPerdido || this.pausasAnimacion.size || this.preparandoViaje) return
+    if (!this.actual || this.contextoPerdido || this.pausasAnimacion.size || this.preparandoViaje) return
     const viaje = this.viaje
     let llegada = false
     if (viaje) {
@@ -599,8 +601,9 @@ export class Espacio {
         elevacion: THREE.MathUtils.lerp(viaje.desde.elevacion, viaje.hasta.elevacion, k) + subida })
       llegada = u === 1
     }
-    if (this.actual === this.portada && this.fila.length && !this.finCaida) {
+    if (this.actual.id === 'inicio' && this.animacionPortada && !this.finCaida) {
       this.inicioCaida ??= t
+      const { dibujarPortada, duracionPortada } = this.animacionPortada
       const tiempo = reducido() ? duracionPortada : t - this.inicioCaida
       dibujarPortada(this.fila, tiempo)
       this.finCaida = tiempo >= duracionPortada

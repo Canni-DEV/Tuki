@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { anticiparModelo, loadModel } from '../src/modelos'
 import { Espacio } from '../src/espacio'
-import { cantidadPortada, dibujarPortada } from '../src/portada'
+import * as animacionPortada from '../src/portada'
 import { pieceAsset, tipos } from '../src/types'
 import { readFileSync } from 'node:fs'
 
@@ -33,11 +33,11 @@ it('cede una descarga en curso al destino elegido y descarta el parseo de un des
 
 function presentation() {
   vi.stubGlobal('document', { documentElement: { dataset: { reducido: 'false' } } })
-  const portada = {}, fila = Array.from({ length: cantidadPortada }, () => new THREE.Group())
-  dibujarPortada(fila, 0)
+  const fila = Array.from({ length: animacionPortada.cantidadPortada }, () => new THREE.Group())
+  animacionPortada.dibujarPortada(fila, 0)
   // No GPU context is needed to exercise the real presentation clock and clip player.
   const space = Object.assign(Object.create(Espacio.prototype), {
-    portada, actual: portada, fila, canvas: new EventTarget(), pausasAnimacion: new Set(), inicioPausa: 0,
+    actual: { id: 'inicio' }, animacionPortada, fila, canvas: new EventTarget(), pausasAnimacion: new Set(), inicioPausa: 0,
     finCaida: false, sucia: true, renderer: { render: vi.fn() },
   }) as Espacio
   return { space, fila, pose: () => fila.map(p => [...p.position.toArray(), ...p.quaternion.toArray()]) }

@@ -7,7 +7,7 @@ import type { Mesa } from './scene'
 import { Espacio, type Encuadre } from './espacio'
 import { conectarCamara } from './gestos-camara'
 import type { ModoCamara } from './camara'
-import { fichaInventario, MenuInventario, type OpcionInventario } from './inventario'
+import type { MenuInventario, OpcionInventario } from './inventario'
 import { normalizarFavoritos } from './favoritos'
 import { activosDeMesa, anticiparMesa } from './precarga'
 import { anticiparModelo } from './modelos'
@@ -74,13 +74,25 @@ function cargarRuntime() {
   }).catch(error => { runtime = undefined; throw error })
 }
 
+const params = new URLSearchParams(location.search)
+const modoQA = params.has('revision')
+const modoRevision = params.has('miSolucion') || params.has('solucionAutor')
 const app = document.querySelector<HTMLElement>('#app')!,
   dialog = document.querySelector<HTMLDialogElement>('#dialog')!
-app.innerHTML = '<div class="stage"><canvas id="mesa" tabindex="0" aria-label="Mesas de Tuki"></canvas><div id="inicio-trazo" hidden aria-hidden="true"></div><div id="indicador" hidden role="status"></div></div><div id="interfaz"></div><div id="carga" class="load" role="status" hidden></div><div id="inventario-rapido" class="inventory-layer" hidden></div>'
+app.innerHTML = '<div class="stage"><canvas id="mesa" tabindex="0" aria-label="Mesas de Tuki"></canvas><div id="inicio-trazo" hidden aria-hidden="true"></div><div id="indicador" hidden role="status"></div></div><div id="interfaz"></div><div id="carga" class="load" role="status" hidden></div>' +
+  (modoRevision ? '' : '<div id="inventario-rapido" class="inventory-layer" hidden></div>')
 const canvas = app.querySelector<HTMLCanvasElement>('#mesa')!
 const interfaz = app.querySelector<HTMLElement>('#interfaz')!
 const carga = app.querySelector<HTMLElement>('#carga')!
-const menuInventario = new MenuInventario(app.querySelector('#inventario-rapido')!, canvas, tipo => elegirPieza(tipo, false))
+const capaInventario = app.querySelector<HTMLElement>('#inventario-rapido')
+let menuInventario: MenuInventario | undefined
+let fichaInventario: typeof import('./inventario').fichaInventario
+async function prepararInventario() {
+  if (!capaInventario || menuInventario) return
+  const inventario = await import('./inventario')
+  fichaInventario = inventario.fichaInventario
+  menuInventario ??= new inventario.MenuInventario(capaInventario, canvas, tipo => elegirPieza(tipo, false))
+}
 let ajusteAbierto = false, ajusteFino = false
 let ultimoPuntero: { x: number; y: number } | undefined
 let tactil = matchMedia('(pointer: coarse)').matches
@@ -104,9 +116,6 @@ let nivelElegido: Nivel = campana[0]
 let mesaElegida: string | undefined
 let repetirCarga: () => void
 let pistaTrazo = false
-const params = new URLSearchParams(location.search)
-const modoQA = params.has('revision')
-const modoRevision = params.has('miSolucion') || params.has('solucionAutor')
 const preferencias = leer(),
   sonido = new Sonido(preferencias, modoRevision ? 'visor' : 'juego')
 const paneo = (pos: Vec3) => mesa?.paneo(pos) ?? 0
@@ -259,7 +268,7 @@ function resetVista() {
   navegacion.abort()
   navegacion = new AbortController()
   cambiarModoCamara('orbitar')
-  menuInventario.reiniciar()
+  menuInventario?.reiniciar()
   colocarVarias = false
   plantilla = undefined
   ajusteAbierto = false
@@ -315,7 +324,7 @@ async function preparar(modo: Encuadre, reintentar: () => void, n?: Nivel, armad
     carga.hidden = false
   }, 950)
   try {
-    espacio ??= new Espacio(canvas, preferencias.proyeccionCamara)
+    espacio ??= new Espacio(canvas, preferencias.proyeccionCamara, modoRevision)
     if(preparandoInicioCalidad){pausarVisuales(false);mostrarEstadoVisual()}
     const [visual] = await Promise.all([espacio.mostrar(modo, n, armado),
       modo === 'juego' ? initPhysics() : undefined])
@@ -636,9 +645,10 @@ async function entrarEnPartida(n: Nivel, interno: boolean) {
   carga.textContent = 'Preparando la mesa…'; carga.hidden = false
   // The art does not depend on WASM or the saved editor. Start the known models
   // while the runtime initializes. Mesa.preparar shares these promises and handles failures.
-  const previstos = editores.get(n.id)?.armado.piezas ?? []
-  for (const activo of activosDeMesa(n, previstos, true)) void anticiparModelo(activo, () => local === token).catch(() => {})
-  await cargarRuntime()
+  const armadoPrevisto = modoRevision ? armadoRevision : editores.get(n.id)?.armado
+  for (const activo of activosDeMesa(n, armadoPrevisto?.piezas ?? [], !modoRevision))
+    void anticiparModelo(activo, () => local === token).catch(() => {})
+  await Promise.all([cargarRuntime(), prepararInventario()])
   await initPhysics()
   if (local !== token) return
   fase = 'edicion'
@@ -687,6 +697,7 @@ async function entrarEnPartida(n: Nivel, interno: boolean) {
   const visual = await preparar('juego', () => abrir(n, interno), n, editor.armado)
   if (local !== token || !visual) return
   mesa = visual
+  if (modoRevision) espacio!.render(performance.now())
   cargado = true
   controlesDeMesaListos(true)
   const gl = canvas.getContext('webgl2')
@@ -739,6 +750,7 @@ function opcionesInventario(): OpcionInventario[] {
 function elegirPieza(tipo: TipoColocable, alternar = true) {
   if (!edicionDisponible() || !editor.disponibles(tipo) || (creacion && !permiteTipo(tipo, preferencias.completados))) return
   const cambiaPanel = !!editor.seleccion || cableando || ajusteAbierto || herramienta === 'fila'
+  if (!menuInventario) return
   if (!menuInventario.fijado) menuInventario.cerrar(false)
   cancelar(false)
   herramienta = alternar && herramienta === tipo ? null : tipo
@@ -760,6 +772,7 @@ function elegirPieza(tipo: TipoColocable, alternar = true) {
   if (controlesRapidos()) focoMesa()
 }
 function abrirInventario(desdeTeclado = false) {
+  if (!menuInventario) return
   if (menuInventario.abierto) { menuInventario.cerrar(); return }
   if (!controlesRapidos() || !edicionDisponible()) return
   controlesCamara.cancelar()
@@ -921,6 +934,7 @@ function bandeja() {
   const el = document.querySelector<HTMLElement>('#bandeja')
   if (!el) return
   if (modoRevision) return bandejaVisor(el)
+  if (!menuInventario) return
   const rapido = controlesRapidos()
   const focoAccion = el.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.action : undefined
   el.classList.toggle('quick-tray', rapido)
@@ -1152,7 +1166,7 @@ function conectarEdicion(canvas: HTMLCanvasElement) {
     inicioEn(x, y, false); indicador(x, y); redibujar()
   }
   const drop = (ev: PointerEvent, presentar = true) => {
-    if (dialog.open || menuInventario.bloqueaMesa || validando || fase !== 'edicion' || !cargado || !mesa) return
+    if (dialog.open || menuInventario?.bloqueaMesa || validando || fase !== 'edicion' || !cargado || !mesa) return
     if (ev.buttons & 2) { revisarVista(ev); return }
     if (cableando) return
     const { clientX: x, clientY: y } = ev
@@ -1214,7 +1228,7 @@ function conectarEdicion(canvas: HTMLCanvasElement) {
     if (presentar) presentacionPrevia.programar(() => { indicador(x, y); redibujar() })
   }
   canvas.addEventListener('pointerdown', (ev) => {
-    if (dialog.open || menuInventario.bloqueaMesa || validando || ev.button !== 0 || soloLectura() || !mesa || !cargado || gesto) return
+    if (dialog.open || menuInventario?.bloqueaMesa || validando || ev.button !== 0 || soloLectura() || !mesa || !cargado || gesto) return
     if (fase !== 'edicion') {
       if (fase === 'prueba' || fase === 'resultado') {
         focoMesa()
@@ -1283,7 +1297,7 @@ function conectarEdicion(canvas: HTMLCanvasElement) {
     // finger joins, on wheel/right drag, cancellation or loss of focus.
     if (intentoSeleccion?.pointer === ev.pointerId) {
       const intento = intentoSeleccion; intentoSeleccion = undefined
-      if (ev.button === 0 && !dialog.open && !menuInventario.bloqueaMesa && !soloLectura() &&
+      if (ev.button === 0 && !dialog.open && !menuInventario?.bloqueaMesa && !soloLectura() &&
         (fase === 'prueba' || fase === 'resultado') && Math.hypot(ev.clientX-intento.x, ev.clientY-intento.y) < 10) {
         recordarEdicion = true
         bandeja()
@@ -1332,7 +1346,7 @@ function extremosListos() {
 function probar(repeticion = false) {
   if (validando || !extremosListos() || !cargado || (repeticion ? fase !== 'resultado' : fase !== 'edicion')) return
   cancelar()
-  menuInventario.cerrar(false)
+  menuInventario?.cerrar(false)
   ajusteAbierto = false
   herramienta = null
   plantilla = undefined
@@ -1443,7 +1457,7 @@ function pausarVisuales(paused:boolean) {
   espacio?.pausarAnimaciones(pausaVisual || historialAbierto)
   sincronizarRelojYAudio()
   canvas.parentElement!.inert=pausaVisual;interfaz.inert=pausaVisual
-  document.querySelector<HTMLElement>('#inventario-rapido')!.inert=pausaVisual
+  if (capaInventario) capaInventario.inert = pausaVisual
   if(pausaVisual)controlesCamara.cancelar()
 }
 function terminarInicioCalidad() {
@@ -1486,7 +1500,7 @@ document.addEventListener('visibilitychange',()=>{
 })
 function modal(ajustes = false) {
   controlesCamara.cancelar()
-  menuInventario.cerrar(false)
+  menuInventario?.cerrar(false)
   dialog.innerHTML =
     iconButton('cerrar', 'Cerrar', 'cierre') +
     (ajustes
@@ -1759,7 +1773,7 @@ async function accionClick(ev: MouseEvent) {
 }
 document.addEventListener('keydown', (ev) => {
   if(pausaVisual){if(ev.key==='Escape'&&!dialog.open&&!ev.repeat){ev.preventDefault();void elegirVisuales('actual')}return}
-  if (document.querySelector('dialog[open]') || menuInventario.bloqueaMesa || !cargado || ev.isComposing || ev.defaultPrevented) return
+  if (document.querySelector('dialog[open]') || menuInventario?.bloqueaMesa || !cargado || ev.isComposing || ev.defaultPrevented) return
   const target = ev.target as HTMLElement
   if (target.closest('input, textarea, select, [contenteditable]:not([contenteditable=false])')) return
   const key = ev.key.toLowerCase()
@@ -1922,7 +1936,7 @@ function actualizarFotograma(t: number) {
   }
 }
 const controlesCamara = conectarCamara(canvas,
-  () => destino === 'partida' && cargado && !dialog.open && !menuInventario.bloqueaMesa && !!espacio?.puedeNavegar,
+  () => destino === 'partida' && cargado && !dialog.open && !menuInventario?.bloqueaMesa && !!espacio?.puedeNavegar,
   () => modoCamara, movimiento => espacio?.mover(movimiento), cancelarParaCamara)
 new MutationObserver(() => { if (dialog.open) controlesCamara.cancelar() })
   .observe(dialog, { attributes: true, attributeFilter: ['open'] })

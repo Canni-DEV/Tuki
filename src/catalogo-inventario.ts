@@ -1,7 +1,31 @@
 import type { TipoColocable } from './types'
 import { html, nombres } from './ui'
-import { fichaInventario, type OpcionInventario } from './inventario'
 import { asignarFavorito, favoritosIniciales, type Favoritos } from './favoritos'
+
+export interface OpcionInventario {
+  tipo: TipoColocable
+  imagen?: string
+  cantidad: number
+  activa: boolean
+  habilitada: boolean
+  categoria: string
+  detalle?: string
+  motivo?: string
+  atajo?: number
+}
+
+export function fichaInventario(opcion: OpcionInventario, compacta = false) {
+  const nombre = nombres[opcion.tipo]
+  const detalle = opcion.detalle ? opcion.motivo || opcion.detalle : `× ${opcion.cantidad}`
+  const descripcion = detalle + (opcion.motivo && opcion.motivo !== detalle ? ' · ' + opcion.motivo : '')
+  const tecla = opcion.atajo
+  return `<button type="button" class="piece${compacta ? ' compact-piece' : ''}" data-tool="${opcion.tipo}"
+    aria-label="${html(nombre + ' · ' + descripcion)}" title="${html(nombre + ' · ' + descripcion)}"
+    ${tecla ? `aria-keyshortcuts="${tecla}"` : ''} aria-pressed="${opcion.activa}" ${opcion.habilitada ? '' : 'disabled'}>
+    <span class="piece-content">${tecla ? `<kbd aria-hidden="true">${tecla}</kbd>` : ''}
+    ${opcion.imagen ? `<img alt="" src="${opcion.imagen}">` : ''}
+    <span class="piece-name">${html(nombre)}</span><b>${html(detalle)}</b></span></button>`
+}
 
 export interface GestionFavoritos { favoritos: Favoritos; cambiar: (favoritos: Favoritos) => void }
 const normalizar = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es')

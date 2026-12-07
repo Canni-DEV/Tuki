@@ -113,7 +113,7 @@ export class ControlVisual {
       abort.signal.throwIfAborted()
       session.render()
       const mesa = this.space.mesaVisual
-      await Promise.all([session.waitForGPU(), mesa && prepararIconos(selected, mesa.nivel)])
+      await Promise.all([session.waitForGPU(), mesa && !this.space.esVisor && prepararIconos(selected, mesa.nivel)])
       abort.signal.throwIfAborted()
       if(generation!==this.generation||!this.session)return false
       this.space.renderAlternativo=()=>this.draw()

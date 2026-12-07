@@ -31,7 +31,7 @@ export async function prepararSondeo(juego: Espacio, signal: AbortSignal) {
   document.body.append(canvas)
   let espacio: Espacio | undefined
   try {
-    const space = espacio = new Espacio(canvas, juego.proyeccion)
+    const space = espacio = new Espacio(canvas, juego.proyeccion, juego.esVisor)
     space.pausarAnimaciones(true)
     const nivel = nivelPorId('vuelta'), armado = structuredClone(vuelta.armado) as unknown as Armado
     const mesa = (await space.mostrar('juego', nivel, armado))!

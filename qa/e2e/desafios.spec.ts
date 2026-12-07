@@ -1,4 +1,5 @@
-import {abrirRevision,test,expect,type Page} from './entorno'
+import {abrirRevision,test,expect,type Locator,type Page} from './entorno'
+import type {Mesh, Scene} from 'three'
 import recta from '../../src/data/recta.json' with {type:'json'}
 import puerta from '../../src/data/puerta.json' with {type:'json'}
 import fila from '../fixtures/recta.json' with {type:'json'}
@@ -31,6 +32,53 @@ function reto(cableado=false){
 }
 async function importar(page:Page,d:unknown){
   await page.locator('#archivo-mesa').setInputFiles({name:'prueba.tuki-desafio.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(d))})
+}
+
+declare global {
+  interface Window { primerCuadroVisor?: { piezas: string[]; cable: boolean } }
+}
+
+async function observarVisores(page: Page) {
+  await page.addInitScript(() => {
+    if (window === window.top) return
+    const hook = new EventTarget()
+    hook.addEventListener('observe', ev => {
+      const scene = (ev as CustomEvent).detail as Scene
+      if (!scene.isScene) return
+      scene.onAfterRender = renderer => {
+        if (renderer.domElement.id !== 'mesa' || renderer.getRenderTarget() || window.primerCuadroVisor) return
+        const piezas = new Set<string>()
+        let cable = false
+        scene.traverseVisible(objeto => {
+          if (objeto.userData.piece) piezas.add(objeto.userData.piece)
+          if ((objeto as Mesh).geometry?.type === 'TubeGeometry') cable = true
+        })
+        window.primerCuadroVisor = { piezas: [...piezas].sort(), cable }
+      }
+    })
+    Object.assign(window, { __THREE_DEVTOOLS__: hook })
+  })
+}
+
+async function abrirVisorYComprobarCarga(page: Page, acceso: Locator, piezas: string[]) {
+  let liberar!: () => void
+  const retenida = new Promise<void>(resolve => { liberar = resolve })
+  const modelo = '**/models/doorleaf.glb'
+  await page.route(modelo, async route => { await retenida; await route.continue() }, { times: 1 })
+  const visor = page.frameLocator('iframe'), cuerpo = visor.locator('body')
+  try {
+    await Promise.all([page.waitForRequest(modelo), acceso.click()])
+    await expect(visor.getByRole('button', { name: 'Empujar' })).toBeDisabled()
+    const primerCuadro = await cuerpo.evaluate(async () => {
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+      return window.primerCuadroVisor
+    })
+    expect(primerCuadro).toBeUndefined()
+  } finally { liberar() }
+  await expect.poll(() => cuerpo.evaluate(() => window.primerCuadroVisor)).toEqual({ piezas, cable: true })
+  await expect(visor.locator('#inventario-rapido')).toHaveCount(0)
+  expect(await cuerpo.evaluate(() => performance.getEntriesByType('resource').map(r => new URL(r.name).pathname)
+    .filter(r => /\/miniaturas\/|\/models\/launcher|\/(portada|inventario)[-.]/.test(r)))).toEqual([])
 }
 
 test('Mis desafíos mantiene texto legible en ambos temas, vacío y con contenido',async({page},info)=>{
@@ -111,6 +159,7 @@ test('importar durante la actualización de la biblioteca conserva el archivo se
 test('revalida un desafío de cableado, permite conectarlo sin desbloqueos y separa su progreso',async({page})=>{
   await observarVictoria(page)
   await biblioteca(page);const d=reto(true)
+  d.inventario.lanzador = 1 // Available to the player, unused by either solution.
   await page.getByRole('button',{name:'Preferencias',exact:true}).click()
   await page.getByLabel('Movimiento de la interfaz').selectOption('completo')
   await page.getByLabel('Sonido',{exact:true}).check()
@@ -144,7 +193,9 @@ test('revalida un desafío de cableado, permite conectarlo sin desbloqueos y sep
   await page.getByRole('button',{name:'Mis desafíos',exact:true}).click()
   const solucionAutor = page.getByRole('region',{name:'Mis desafíos'}).getByRole('button',{name:'Solución del autor'})
   await expect(solucionAutor).toBeVisible()
-  await solucionAutor.click()
+  await observarVisores(page)
+  const piezasVisibles = ['mesa', ...d.instalados.map(p => p.id)].sort()
+  await abrirVisorYComprobarCarga(page, solucionAutor, piezasVisibles)
   const visorAutor = page.frameLocator('iframe[title="Solución del autor"]')
   await expect(visorAutor.getByRole('button', {name:'Normal 1×', pressed:true})).toBeVisible()
   const lenta = visorAutor.getByRole('button', {name:'Lenta ¼×'})
@@ -167,7 +218,7 @@ test('revalida un desafío de cableado, permite conectarlo sin desbloqueos y sep
   await page.getByRole('button',{name:'Mis soluciones',exact:true}).click()
   const historial = page.getByRole('dialog',{name:'Mis soluciones'})
   await expect(historial.locator('article')).toHaveCount(1)
-  await historial.getByRole('button',{name:'Revisar'}).click()
+  await abrirVisorYComprobarCarga(page, historial.getByRole('button',{name:'Revisar'}), piezasVisibles)
   const visor = page.frameLocator('iframe')
   await expect(visor.getByRole('button', {name:'Normal 1×', pressed:true})).toBeVisible()
   await visor.getByRole('button',{name:'Empujar'}).click()
