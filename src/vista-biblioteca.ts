@@ -19,7 +19,7 @@ export function vistaBiblioteca(entradas: Resumen[], retos: Resumen[], completad
       iconButton('opciones-mesa', 'Opciones de mesa', 'mas') + '</div></article><nav class="atril creaciones" aria-label="Mesas guardadas">' + fichas + '</nav>'
       : '<div class="acciones">' + acciones + '</div>') + '</section>' +
     (entry ? '<div class="gestion">' + acciones + '</div>' : '') +
-    '<section class="retos-locales" aria-label="Mis desafíos"><h2>Mis desafíos</h2>' + button('historial', 'Historial general') +
+    '<section class="retos-locales" aria-label="Mis desafíos"><h2>Mis desafíos</h2>' +
     ([...retos].map(e => '<article><h3>' + html((e.recuperada ? 'Copia recuperada · ' : '') + e.nombre) + '</h3><p>' +
       (e.estado === 'certificado' ? (completados.has(e.victoria ?? '') ? 'Completado' : 'Certificado') : 'Borrador') + '</p><div class="acciones">' +
       (e.estado === 'certificado' ? button('reto-jugar-' + e.id, 'Jugar', 'play') : '') +

@@ -1,4 +1,5 @@
-import { abrirRevision, expect, test, type Page } from './entorno'
+import { abrirRevision, expect, type Page } from './entorno'
+import { test } from './reloj-partida'
 
 const boton = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 async function ganar(page: Page) {
@@ -31,8 +32,14 @@ test('migra el perfil actual una vez y conserva únicamente las preferencias de 
   expect(perfil).toMatchObject({ claves:['tuki.v1.preferencias.apariencia','tuki.v1.preferencias.movimiento'], volumen:'37', tema:'oscuro',movimiento:'true' })
   expect(JSON.parse(perfil.informe!)).toMatchObject({version:2,checkedAt:1000})
   await page.reload()
+  const acceso = boton(page,'Historial de soluciones')
+  await acceso.click()
+  await expect(page.getByRole('dialog',{name:'Historial de soluciones'})).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(acceso).toBeFocused()
   await boton(page,'Desafíos').click()
-  await boton(page,'Historial general').click()
+  await expect(page.locator('.eleccion [data-action=historial]')).toHaveCount(0)
+  await acceso.click()
   await expect(page.getByText('Todavía no hay soluciones guardadas.')).toBeVisible()
 })
 
@@ -52,6 +59,9 @@ test('revisar y volver a probar A conserva la edición B y el progreso después 
   await boton(page,'Mis soluciones').click()
   const historial = page.getByRole('dialog',{name:'Mis soluciones'})
   await expect(historial.locator('article')).toHaveCount(1)
+  await expect(historial.locator('header')).toContainText('La recta')
+  await expect(historial.locator('article')).not.toContainText('La recta')
+  await historial.getByRole('button',{name:'Más opciones de Solución 1'}).click()
   await historial.getByRole('button',{name:'Renombrar'}).click()
   await historial.getByLabel('Nombre de la solución').fill('Mi primera recta')
   await historial.getByRole('button',{name:'Guardar'}).click()
@@ -61,6 +71,7 @@ test('revisar y volver a probar A conserva la edición B y el progreso después 
   await expect(visor.getByRole('button',{name:'Repetir'})).toBeVisible({timeout:45000})
   await expect(visor.getByRole('heading',{name:'Meta alcanzada'})).toBeVisible()
   await boton(page,'Volver').click()
+  await expect(historial.getByRole('button',{name:'Revisar'})).toBeFocused()
   await historial.getByRole('button',{name:'Cerrar'}).click()
   await boton(page,'Cerrar').click()
   expect(await page.evaluate(() => window.tukiQA.estado())).toMatchObject({
@@ -77,13 +88,58 @@ test('revisar y volver a probar A conserva la edición B y el progreso después 
   await expect(boton(page,'Empujar')).toBeEnabled()
   expect(await page.evaluate(() => window.tukiQA.estado().armado)).toEqual(reanudable)
   await boton(page,'Más acciones').click(); await boton(page,'Mis soluciones').click()
+  await historial.getByRole('button',{name:'Más opciones de Mi primera recta'}).click()
   await historial.getByRole('button',{name:'Borrar',exact:true}).click()
   await historial.getByRole('button',{name:'Confirmar borrado'}).click()
   await expect(historial.locator('article')).toHaveCount(0)
   expect(await page.evaluate(() => window.tukiPrueba.progreso())).toContain('recta')
 })
 
-test('conserva dos soluciones físicas distintas de La recta después de recargar', async ({ page }) => {
+test('el historial pausa una cadena durante la revisión y retoma desde el mismo paso', async ({ page, pausarPartida }) => {
+  await abrirRevision(page)
+  await page.evaluate(() => window.tukiQA.cargar('recta'))
+  await ganar(page)
+  await expect(page.locator('.save-status')).toBeHidden()
+  await pausarPartida()
+  await boton(page, 'Repetir').press('Enter')
+  await page.clock.runFor(80)
+  const estado = () => page.evaluate(() => {
+    const { fase, paso, eventos, armado } = window.tukiQA.estado()
+    return { fase, paso, eventos, armado }
+  })
+  const antes = await estado()
+  expect(antes.fase).toBe('prueba')
+  expect(antes.paso).toBeGreaterThan(0)
+  const acceso = boton(page, 'Historial de soluciones')
+  await acceso.press('Enter')
+  const historial = page.getByRole('dialog', { name: 'Historial de soluciones' })
+  await expect(historial.locator('article')).toContainText('Campaña · La recta')
+  await page.clock.fastForward(60000)
+  expect(await estado()).toEqual(antes)
+  await historial.getByRole('button', { name: 'Revisar' }).press('Enter')
+  await page.clock.resume()
+  const visor = page.frameLocator('iframe')
+  await visor.getByRole('button', { name: 'Empujar' }).click()
+  await expect(visor.getByRole('heading', { name: 'Meta alcanzada' })).toBeVisible({ timeout: 45000 })
+  expect(await estado()).toEqual(antes)
+  await visor.getByRole('button', { name: 'Repetir' }).press('Escape')
+  await expect(historial.getByRole('button', { name: 'Revisar' })).toBeFocused()
+  await page.clock.pauseAt(new Date('2026-01-01T03:00:00Z'))
+  expect(await estado()).toEqual(antes)
+  await historial.getByRole('button', { name: 'Cerrar' }).press('Enter')
+  await expect(acceso).toBeFocused()
+  expect(await estado()).toEqual(antes)
+  await page.clock.runFor(64)
+  const despues = await estado()
+  expect(despues.fase).toBe('prueba')
+  expect(despues.paso).toBeGreaterThan(antes.paso)
+  expect(despues.paso - antes.paso).toBeLessThanOrEqual(8)
+  await page.clock.runFor(4000)
+  await expect(page.getByRole('heading', { name: 'Completaste La recta' })).toBeVisible()
+  expect(await page.evaluate(() => window.tukiPrueba.progreso())).toEqual(['recta'])
+})
+
+test('conserva dos soluciones físicas distintas de La recta después de recargar', async ({ page }, info) => {
   await abrirRevision(page)
   for (const nombre of ['recta', 'recta-alternativo']) {
     await page.evaluate(n => window.tukiQA.cargar(n), nombre)
@@ -98,6 +154,19 @@ test('conserva dos soluciones físicas distintas de La recta después de recarga
   await expect(entradas).toHaveCount(2)
   await expect(entradas.first().getByRole('heading')).toHaveText('Solución 2')
   await expect(entradas.last().getByRole('heading')).toHaveText('Solución 1')
+  await page.getByRole('dialog', { name: 'Mis soluciones' }).screenshot({ path: info.outputPath('historial-escritorio.png') })
+  await page.setViewportSize({ width: 320, height: 310 })
+  const historial = page.getByRole('dialog', { name: 'Mis soluciones' })
+  const cierre = historial.getByRole('button', { name: 'Cerrar' })
+  const antes = await cierre.boundingBox()
+  await historial.screenshot({ path: info.outputPath('historial-movil.png') })
+  const desplazamiento = await historial.locator('.soluciones-lista').evaluate(el => {
+    el.scrollTop = el.scrollHeight
+    return el.scrollTop
+  })
+  expect(desplazamiento).toBeGreaterThan(0)
+  expect(await cierre.boundingBox()).toEqual(antes)
+  await expect(cierre).toBeInViewport()
 })
 
 test('una escritura abortada conserva la victoria en sesión y reintenta la solución con el progreso en una sola transacción', async ({ page }) => {

@@ -42,6 +42,7 @@ const paths: Record<string, string> = {
   cable: '<circle cx="5" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M5 8v5a4 4 0 0 0 4 4h6m0-6h4V6H9"/>',
   retirar: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
   repetir: '<path d="M4 11a8 8 0 1 1 1.9 6M4 4v7h7"/>',
+  historial: '<path d="M3 10a9 9 0 1 1 1.6 7M3 4v6h6m3-3v5l3 2"/>',
   bandera: '<path d="M5 21V4m0 1q4-3 8 0t7 0v9q-3 3-7 0t-8 0"/>',
   seleccionar: '<path d="m5 3 14 10-7 1-3 7z"/>',
 }
@@ -91,7 +92,8 @@ export function controlesVolumen(p: Preferencias) {
 export const nOrden = (n: Nivel) => String(campana.indexOf(n) + 1).padStart(2, '0')
 export const proximo = (p: Preferencias) => campana.find(n => !p.completados.includes(n.id) && disponible(n, p))
 export const ajustes = () => iconButton('ajustes', 'Preferencias', 'ajustes')
-export const utilidades = (p: Preferencias) => '<div class="utilities">' + audioButton(p) + ajustes() + '</div>'
+export const accesoHistorial = () => iconButton('historial', 'Historial de soluciones', 'historial')
+export const utilidades = (p: Preferencias) => '<div class="utilities">' + accesoHistorial() + audioButton(p) + ajustes() + '</div>'
 
 function jugar(n?: Nivel) {
   return '<button class="primary jugar" data-action="' + (n ? 'jugar-' + n.id : 'selector') +
@@ -126,7 +128,7 @@ export function desafios(p: Preferencias, n: Nivel) {
     (p.completados.includes(n.id) ? ' · Completada' : '') + '</p>' : ''
   return encabezado('Desafíos', p) + '<section class="selector"><div class="eleccion"><h2>' +
     (n.varianteDe ? '' : nOrden(n) + ' · ') + html(n.nombre) + '</h2>' + detalle + jugar(n) + variante +
-    button('mis-soluciones', 'Mis soluciones') + button('historial', 'Historial general') +
+    button('mis-soluciones', 'Mis soluciones') +
     '</div><nav aria-label="Desafíos de campaña" class="atril">' + fichas + '</nav></section>'
 }
 

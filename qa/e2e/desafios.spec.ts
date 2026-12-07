@@ -165,8 +165,10 @@ test('revalida un desafío de cableado, permite conectarlo sin desbloqueos y sep
   await page.getByRole('button',{name:'Volver a mis mesas',exact:true}).click()
   await page.getByRole('region',{name:'Mis desafíos'}).getByRole('button',{name:'Borrar',exact:true}).click()
   await page.getByRole('button',{name:'Borrar desafío',exact:true}).click()
-  await page.getByRole('button',{name:'Historial general'}).click()
-  await historial.getByRole('button',{name:'Revisar'}).click()
+  await page.getByRole('button',{name:'Historial de soluciones'}).click()
+  const general = page.getByRole('dialog',{name:'Historial de soluciones'})
+  await expect(general.locator('article')).toContainText('Taller · Desafío de prueba')
+  await general.getByRole('button',{name:'Revisar'}).click()
   await expect(visor.getByRole('button',{name:'Empujar'})).toBeEnabled()
 })
 

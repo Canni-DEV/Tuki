@@ -562,9 +562,42 @@ dialog.author-dialog { width: min(680px, calc(100vw - 32px)); max-width: none; }
 #pref-visuales-opciones summary { cursor: pointer; }
 #pref-visuales-opciones button { margin-top: 10px; }
 
-dialog.historial { width: min(34rem, 90vw); max-height: 86dvh; overflow: auto; }
-.historial article { border-top: 1px solid currentColor; padding: .75rem 0; }
-.historial article button { margin: .2rem; }
+.game-id > div { min-width: 0; }
+.utilities [data-action=historial], .cam-controls [data-action=historial] { position: relative; }
+[data-action=historial]:focus-visible::after {
+  content: attr(aria-label); position: absolute; z-index: 2; top: calc(100% + 7px); right: 0;
+  width: max-content; pointer-events: none; padding: 4px 10px; border: 1px solid var(--line);
+  background: var(--papel); color: var(--texto); border-radius: 7px; font-size: 13px;
+}
+dialog.historial { width: min(36rem, calc(100vw - 24px)); max-width: none; max-height: 86dvh; }
+.historial[open] { display: flex; flex-direction: column; overflow: hidden; }
+.historial > header { padding-right: 40px; }
+.historial h2 { margin: 0; overflow-wrap: anywhere; }
+.historial header p, .solucion-datos p { margin: .2rem 0; color: var(--secundario); font-size: .87rem; }
+.historial [role=status] { margin: .9rem 0 0; }
+.historial [role=status]:empty { display: none; }
+.soluciones-lista { overflow-y: auto; overscroll-behavior: contain; min-height: 0; margin-top: .85rem; }
+.soluciones-lista:empty { display: none; }
+.soluciones-lista article {
+  border-top: 1px solid var(--line); padding: .85rem 0; display: grid;
+  grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem 1rem;
+}
+.soluciones-lista article:last-child { padding-bottom: 0; }
+.solucion-datos h3 { margin: 0; font: 700 1.12rem/1.25 var(--title); }
+.solucion-datos, .solucion-gestion p { overflow-wrap: anywhere; }
+.solucion-acciones, .solucion-gestion, .solucion-gestion form { display: flex; align-items: center; gap: .4rem; }
+.solucion-gestion { grid-column: 1 / -1; }
+.solucion-gestion[hidden] { display: none; }
+.solucion-gestion, .solucion-gestion form { flex-wrap: wrap; }
+.solucion-gestion form, .solucion-gestion p { width: 100%; margin: 0; }
+.solucion-gestion input {
+  flex: 1 1 10rem; min-width: 0; max-width: 100%; min-height: 44px; color: var(--texto);
+  background: var(--campo); border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px;
+}
+@media (max-width: 460px) {
+  dialog.historial:not(.visor) { padding: 18px; }
+  .soluciones-lista article { grid-template-columns: 1fr; }
+}
 .historial.visor { width: 96vw; max-width: none; height: 92dvh; max-height: none; padding: .6rem; }
 .historial.visor[open] { display: flex; flex-direction: column; align-items: flex-start; }
 .historial iframe { flex: 1; width: 100%; min-height: 0; border: 0; }

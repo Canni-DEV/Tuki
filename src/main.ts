@@ -43,12 +43,12 @@ import { vistaBiblioteca } from './vista-biblioteca'
 import { datosPerfil, claveMovimiento } from './datos-perfil'
 import { claveApariencia } from './claves'
 import { archivarVictoria, origenVictoria, guardarBorrador, borradoresCampana, idBorrador, type Solucion, type BorradorCampana, type EventoFisico } from './soluciones'
-import { abrirVisor, mostrarHistorial } from './vista-soluciones'
+import { abrirVisor, mostrarHistorial, type DesafioDelHistorial } from './vista-soluciones'
 import { BibliotecaDesafios, claveVictoria, type DesafioGuardado } from './biblioteca-desafios'
 import type { DocumentoDesafio } from './desafios'
 import { certificarEnWorker } from './certificacion'
 import { descargarDocumento } from './descargas'
-import { html, ayuda, audioButton, controlesVolumen, button, iconButton, portada, desafios, ajustes, proximo, nombres, nOrden, medidasDeEscenario } from './ui'
+import { html, ayuda, audioButton, controlesVolumen, button, iconButton, portada, desafios, accesoHistorial, ajustes, proximo, nombres, nOrden, medidasDeEscenario } from './ui'
 
 let Editor: typeof import('./runtime').Editor
 let validarPieza: typeof import('./runtime').validarPieza
@@ -96,6 +96,7 @@ const teclaDuplicar = navigator.platform.startsWith('Mac') ? 'Cmd+D' : 'Ctrl+D'
 let espacio: Espacio | undefined
 let controlVisual: import('./render/control').ControlVisual | undefined
 let pausaVisual = false, solicitudVisual = 0
+let historialAbierto = false
 let preparandoInicioCalidad = false, pausaDelRender = false, mensajeVisual = ''
 let visualPendiente: {repeat:boolean}|undefined
 let destino: 'inicio' | 'desafios' | 'biblioteca' | 'partida' = 'inicio'
@@ -107,7 +108,7 @@ const preferencias = leer(),
   sonido = new Sonido(preferencias)
 const paneo = (pos: Vec3) => mesa?.paneo(pos) ?? 0
 // Keyboard, mouse and touch can all be the gesture that unlocks browser audio.
-const activarAudio = () => sonido.iniciar()
+const activarAudio = () => { if (!historialAbierto && !pausaVisual) sonido.iniciar() }
 document.addEventListener('pointerdown', activarAudio)
 document.addEventListener('pointerup', activarAudio)
 document.addEventListener('keydown', activarAudio)
@@ -612,7 +613,7 @@ function cabecera() {
     '</h1></div></div><div class="cam-controls">' +
     iconButton('desplazar-vista', 'Desplazar vista', 'desplazar').replace('<button ', '<button aria-pressed="' + (modoCamara === 'desplazar') + '" ') +
     iconButton('superior', 'Vista superior', 'planta') +
-    iconButton('encuadrar', 'Ver mesa', 'mesa') + ajustes() + '</div></header>'
+    iconButton('encuadrar', 'Ver mesa', 'mesa') + accesoHistorial() + ajustes() + '</div></header>'
 }
 let apertura: Promise<void> | undefined
 function abrir(n: Nivel, interno = false) {
@@ -1391,10 +1392,35 @@ function mostrarEstadoVisual() {
     cancel.onclick=()=>void elegirVisuales('actual');progress.append(cancel)
   }
 }
+function sincronizarRelojYAudio(contextoPerdido = espacio?.contextoPerdido) {
+  const visible = !document.hidden && !contextoPerdido && !pausaVisual && !historialAbierto
+  ultimaMarca = 0
+  sonido.visible(visible)
+  mesa?.reflejoVisible(visible, performance.now())
+}
+async function consultarHistorial(acceso: HTMLButtonElement, desafio?: DesafioDelHistorial) {
+  if (historialAbierto) return
+  const intento = fase === 'prueba' ? sim : undefined, inicioPausa = performance.now()
+  historialAbierto = true
+  controlesCamara.cancelar()
+  espacio?.pausarAnimaciones(true)
+  sincronizarRelojYAudio()
+  try { await mostrarHistorial(desafio) }
+  finally {
+    historialAbierto = false
+    if (intento && intento === sim) inicioReal += performance.now() - inicioPausa
+    espacio?.pausarAnimaciones(pausaVisual)
+    sincronizarRelojYAudio()
+    const origen = acceso.isConnected ? acceso : document.querySelector<HTMLButtonElement>(
+      '[data-action="' + CSS.escape(acceso.dataset.action!) + '"]')
+    const destinoFoco = origen ?? document.querySelector<HTMLButtonElement>('[data-action="historial"]')
+    destinoFoco?.focus({ preventScroll: true })
+  }
+}
 function pausarVisuales(paused:boolean) {
   pausaDelRender=paused;pausaVisual=paused||preparandoInicioCalidad
-  espacio?.pausarAnimaciones(pausaVisual)
-  ultimaMarca=0;sonido.visible(!pausaVisual&&!document.hidden)
+  espacio?.pausarAnimaciones(pausaVisual || historialAbierto)
+  sincronizarRelojYAudio()
   canvas.parentElement!.inert=pausaVisual;interfaz.inert=pausaVisual
   document.querySelector<HTMLElement>('#inventario-rapido')!.inert=pausaVisual
   if(pausaVisual)controlesCamara.cancelar()
@@ -1532,20 +1558,22 @@ async function accionClick(ev: MouseEvent) {
   }
   clickDeInicio = undefined
   // Assistive technology can activate a button without a preceding pointer or key event.
-  sonido.iniciar()
   if (b.closest('dialog.historial')) return
+  activarAudio()
   const tool = b.dataset.tool as TipoColocable | undefined,
     a = b.dataset.action
   if (tool || b.dataset.level || (a && !['audio', 'empujar', 'repetir', 'retirar', 'retirar-todas', 'deshacer', 'superior', 'encuadrar'].includes(a)))
     sonido.interfaz('navegar')
-  if (a === 'historial') { void mostrarHistorial(); return }
+  if (a === 'historial') { await consultarHistorial(b); return }
   if (a === 'mis-soluciones') {
-    const origen = jugandoDesafio && destino === 'partida' ? 'taller/' + jugandoDesafio.documento.id : 'campana/' + nivelElegido.id
-    void mostrarHistorial(origen); return
+    const reto = destino === 'partida' && jugandoDesafio ? jugandoDesafio.documento : undefined
+    await consultarHistorial(b, reto ? { origen: 'taller/' + reto.id, nombre: reto.nombre }
+      : { origen: 'campana/' + nivelElegido.id, nombre: nivelElegido.nombre })
+    return
   }
   if (a?.startsWith('historial-reto-')) {
     const entry = await retos.cargar(a.slice('historial-reto-'.length))
-    if (solicitudAccion === token) void mostrarHistorial('taller/' + entry.documento.id)
+    if (solicitudAccion === token) await consultarHistorial(b, { origen: 'taller/' + entry.documento.id, nombre: entry.documento.nombre })
     return
   }
   if (b.dataset.level) {
@@ -1790,11 +1818,7 @@ for (const evento of ['pointerout', 'focusout']) interfaz.addEventListener(event
   const etiqueta = document.querySelector<HTMLElement>('#nombre-pieza')
   if (etiqueta) etiqueta.hidden = true
 })
-document.addEventListener('visibilitychange', () => {
-  ultimaMarca = 0
-  mesa?.reflejoVisible(!document.hidden, performance.now())
-  sonido.visible(!document.hidden)
-})
+document.addEventListener('visibilitychange', () => sincronizarRelojYAudio())
 const interpolacion = new Interpolacion()
 let relojControlado = false
 function fotograma(t: number) {
@@ -1802,7 +1826,7 @@ function fotograma(t: number) {
   if (!relojControlado) actualizarFotograma(t)
 }
 function actualizarFotograma(t: number) {
-  if(pausaVisual){ultimaMarca=0;return}
+  if (pausaVisual || historialAbierto) return
   if (document.hidden || espacio?.contextoPerdido) return
   if (!mesa || !cargado) { espacio?.render(t); return }
   if (fase === 'prueba' && sim) {
@@ -2041,7 +2065,7 @@ function aplicarPerfil() {
 }
 
 canvas.addEventListener('webglcontextlost', () => {
-  ultimaMarca = 0; sonido.visible(false); mesa?.reflejoVisible(false, performance.now())
+  sincronizarRelojYAudio(true)
 })
 canvas.addEventListener('miniaturasvisuales',()=>{
   if(!mesa)return
@@ -2051,6 +2075,5 @@ canvas.addEventListener('miniaturasvisuales',()=>{
   }
 })
 canvas.addEventListener('webglcontextrestored', () => {
-  ultimaMarca = 0; espacio?.invalidar(); sonido.visible(!document.hidden)
-  mesa?.reflejoVisible(!document.hidden, performance.now())
+  espacio?.invalidar(); sincronizarRelojYAudio(false)
 })
