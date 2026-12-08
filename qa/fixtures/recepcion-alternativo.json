@@ -1,8 +1,8 @@
 {
-  "nombre": "Por encima de la taza",
+  "nombre": "Por encima de las tazas",
   "armado": {
     "nivel": "recepcion",
-    "revision": 2,
+    "revision": 3,
     "perfilFisico": "dispositivos-1",
     "piezas": [
       {
@@ -31,41 +31,19 @@
         "id": "lanzador",
         "tipo": "lanzador",
         "posicion": [
-          -0.065,
+          -0.075,
           0,
           0
         ],
-        "giroY": 90,
+        "giroY": 105,
         "apoyo": "tablero",
         "configuracion": {
           "clase": "lanzador",
           "modo": "automatico",
           "inclinacion": 45,
-          "potencia": "media",
+          "potencia": "alta",
           "demora": 0.5
         }
-      },
-      {
-        "id": "embudo",
-        "tipo": "embudo",
-        "posicion": [
-          0.13,
-          0,
-          0
-        ],
-        "giroY": 90,
-        "apoyo": "tablero"
-      },
-      {
-        "id": "canal",
-        "tipo": "canal",
-        "posicion": [
-          0.165,
-          0,
-          0
-        ],
-        "giroY": 90,
-        "apoyo": "tablero"
       }
     ],
     "saldo": {
@@ -92,9 +70,9 @@
       "cajaCubicaGrande": 0,
       "bolita": 0,
       "rampa": 1,
-      "embudo": 0,
+      "embudo": 1,
       "taza": 0,
-      "canal": 0,
+      "canal": 1,
       "curva90": 0,
       "balancin": 0,
       "taco": 0,

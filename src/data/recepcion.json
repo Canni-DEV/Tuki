@@ -1,10 +1,10 @@
 {
   "version": 1,
-  "revision": 2,
+  "revision": 3,
   "perfilFisico": "dispositivos-1",
   "id": "recepcion",
-  "nombre": "Por encima de la taza",
-  "objetivo": "Derribá la bandera con una sola cadena.",
+  "nombre": "Por encima de las tazas",
+  "objetivo": "Lanzá la bolita por encima de las tazas y derribá la bandera.",
   "requiere": "salto",
   "inventario": {
     "domino": 8,
@@ -87,9 +87,42 @@
       "id": "taza",
       "tipo": "taza",
       "posicion": [
-        0.065,
+        0.0669165862391215,
         0,
-        0
+        0.004040630790855565
+      ],
+      "giroY": 0,
+      "apoyo": "tablero"
+    },
+    {
+      "id": "taza-2",
+      "tipo": "taza",
+      "posicion": [
+        0.16994335447849107,
+        0,
+        0.0036811281902117267
+      ],
+      "giroY": 0,
+      "apoyo": "tablero"
+    },
+    {
+      "id": "taza-3",
+      "tipo": "taza",
+      "posicion": [
+        0.16654271298978673,
+        0,
+        -0.08028657140563192
+      ],
+      "giroY": 0,
+      "apoyo": "tablero"
+    },
+    {
+      "id": "taza-4",
+      "tipo": "taza",
+      "posicion": [
+        0.06602243683314905,
+        0,
+        -0.08047468665018039
       ],
       "giroY": 0,
       "apoyo": "tablero"
@@ -109,9 +142,9 @@
       "id": "meta",
       "tipo": "meta",
       "posicion": [
-        0.345,
+        0.34066448908232455,
         0,
-        0
+        -0.108
       ],
       "giroY": 90,
       "apoyo": "tablero"

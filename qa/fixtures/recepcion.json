@@ -1,28 +1,28 @@
 {
-  "nombre": "Por encima de la taza",
+  "nombre": "Por encima de las tazas",
   "armado": {
     "nivel": "recepcion",
-    "revision": 2,
+    "revision": 3,
     "perfilFisico": "dispositivos-1",
     "piezas": [
       {
         "id": "taco",
         "tipo": "taco",
         "posicion": [
-          -0.17,
+          -0.12524878738341794,
           0.072,
-          0
+          0.005251311036962858
         ],
-        "giroY": 0,
+        "giroY": 90,
         "apoyo": "libro/apoyo"
       },
       {
         "id": "bola",
         "tipo": "bolita",
         "posicion": [
-          -0.17,
+          -0.12060610376232112,
           0.098,
-          0
+          0.0050712706774808
         ],
         "giroY": 90,
         "apoyo": "taco/apoyo"
@@ -31,45 +31,34 @@
         "id": "lanzador",
         "tipo": "lanzador",
         "posicion": [
-          -0.075,
+          -0.07425811018247593,
           0,
-          0
+          0.0031387818307703763
         ],
-        "giroY": 90,
+        "giroY": 105,
         "apoyo": "tablero",
         "configuracion": {
           "clase": "lanzador",
           "modo": "automatico",
-          "inclinacion": 60,
+          "inclinacion": 45,
           "potencia": "alta",
           "demora": 0.5
         }
       },
       {
-        "id": "embudo",
-        "tipo": "embudo",
+        "id": "domino",
+        "tipo": "domino",
         "posicion": [
-          0.23,
-          0,
-          0
+          -0.17121789949217076,
+          0.072,
+          0.004297438303422441
         ],
         "giroY": 90,
-        "apoyo": "tablero"
-      },
-      {
-        "id": "canal",
-        "tipo": "canal",
-        "posicion": [
-          0.265,
-          0,
-          0
-        ],
-        "giroY": 90,
-        "apoyo": "tablero"
+        "apoyo": "libro/apoyo"
       }
     ],
     "saldo": {
-      "domino": 8,
+      "domino": 7,
       "inicio": 0,
       "meta": 0,
       "vasito": 0,
@@ -92,9 +81,9 @@
       "cajaCubicaGrande": 0,
       "bolita": 0,
       "rampa": 1,
-      "embudo": 0,
+      "embudo": 1,
       "taza": 0,
-      "canal": 0,
+      "canal": 1,
       "curva90": 0,
       "balancin": 0,
       "taco": 0,

@@ -30,6 +30,12 @@ La última columna indica victorias sobre 24 ajustes válidos de 2 mm o 2°. El 
 
 La llegada del puente usa una ficha receptora más baja que la canaleta: la bola la golpea por encima de su centro. Las cajas laterales y el pedestal cierran el antiguo rodeo de la isla. La solución principal requiere la segunda bola y el circuito del puente. La alternativa sigue usando ese mecanismo.
 
+## Por encima de las tazas · revisión 3
+
+Cuatro tazas forman un bloque de dos por dos entre la pila de libros y la bandera. La bandera queda a 10,8 cm del eje de salida. El jugador coloca el lanzador de la bandeja, lo gira 15° hacia la bandera y ajusta la potencia a alta. La inclinación de referencia es 45°.
+
+La referencia usa un dominó para entregar la bolita desde el taco. En la alternativa, la ficha de inicio empuja la bolita directamente. En ambos armados la bolita derriba la bandera después del disparo. Las regresiones comprueban el tiro recto, el tiro apuntado con potencia media y los dos armados de «La bandera arriba» trasladados a esta mesa. En los cuatro casos el lanzador dispara y la cadena se detiene.
+
 ## El disparo a tiempo · revisión 3
 
 La revisión 2 permitía desviar la rama hacia la meta con dos dominós adicionales, sin bola ni señal al lanzador. Se reprodujo esa victoria en el paso 152. La revisión 3 concentra el inicio, la carga y el mando en una plataforma izquierda con un recorrido de retorno en U. Entre su borde y la llegada hay 19,75 cm sin apoyos elevados. La meta está a 9 cm sobre cinco libros individuales; el lanzador instalado usa 45°, potencia alta y 0,5 s de demora. El inventario, los desbloqueos y la victoria por cadena causal se conservan.

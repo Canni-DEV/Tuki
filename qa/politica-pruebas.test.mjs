@@ -68,7 +68,9 @@ test('nivel conserva normalización completa del nivel y casos sin títulos filt
   const espera = crearPlan(['src/data/espera.json'])
   assert.ok(espera.unitarias.some(g => g.archivos.includes('qa/espera.test.ts')))
   assert.ok(espera.navegador.some(g => g.archivos.includes('qa/e2e/espera.spec.ts')))
-  for (const [id, plan] of [['disparo', dispositivo], ['espera', espera]]) {
+  const recepcion = crearPlan(['src/data/recepcion.json'])
+  assert.ok(recepcion.navegador.some(g => g.archivos.includes('qa/e2e/recepcion.spec.ts')))
+  for (const [id, plan] of [['disparo', dispositivo], ['espera', espera], ['recepcion', recepcion]]) {
     const dispositivos = plan.navegador.find(g => g.archivos.includes('qa/e2e/dispositivos.spec.ts'))
     assert.ok(dispositivos.filtro)
     const patron = new RegExp(dispositivos.filtro)

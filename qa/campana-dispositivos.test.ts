@@ -1,7 +1,7 @@
 import { beforeAll, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { Editor } from '../src/editor'
-import { campana, nivelPorId } from '../src/levels'
+import { campana, nivelPorId, vacio } from '../src/levels'
 import { initPhysics, Simulation, type SimEvent } from '../src/simulation'
 import { permiteTipo, nivelTaller } from '../src/taller'
 import { predeterminadas } from '../src/dispositivos'
@@ -52,6 +52,33 @@ it.each(nuevos)('%s repite eventos y poses en ocho intentos y dos a velocidad le
   for(let i=0;i<7;i++)expect(ejecutar(armado)).toEqual(referencia)
   for(let i=0;i<2;i++)expect(ejecutar(armado,.25)).toEqual(referencia)
 })
+it.each([
+  { giro: 90, potencia: 'media', resultado: 'detenida' },
+  { giro: 90, potencia: 'alta', resultado: 'detenida' },
+  { giro: 105, potencia: 'media', resultado: 'detenida' },
+  { giro: 105, potencia: 'alta', resultado: 'victoria' },
+] as const)('recepcion: disparo a $giro° con potencia $potencia termina en $resultado', caso => {
+  const a = leer('recepcion').armado
+  const lanzador = a.piezas.find(p => p.tipo === 'lanzador')!
+  lanzador.giroY = caso.giro
+  lanzador.configuracion = { ...predeterminadas.lanzador, potencia: caso.potencia }
+  const { resultado, eventos } = ejecutar(a)
+  expect(eventos.filter(e => e.tipo === 'disparo' && e.a === lanzador.id && e.b === 'bola')).toHaveLength(1)
+  expect(resultado).toBe(caso.resultado)
+  if (resultado === 'victoria') {
+    expect(eventos.some(e => e.tipo === 'activo' && e.a === 'bola' && e.b === 'meta')).toBe(true)
+  }
+})
+
+it.each(['salto', 'salto-alternativo'])('recepcion: copiar el armado de %s dispara pero no derriba la bandera', nombre => {
+  const a = vacio(nivelPorId('recepcion'))
+  a.piezas = leer(nombre).armado.piezas
+  for (const p of a.piezas) a.saldo[p.tipo]--
+  const { resultado, eventos } = ejecutar(a)
+  expect(eventos.some(e => e.tipo === 'disparo' && e.a === 'lanzador' && e.b === 'bola')).toBe(true)
+  expect(resultado).toBe('detenida')
+})
+
 it('la señal posterior a la carga dispara; una señal anterior se pierde',()=>{
   const r=ejecutar(leer('disparo').armado),carga=r.eventos.find(e=>e.tipo==='captura')!
   expect(r.eventos.find(e=>e.tipo==='activo'&&e.b==='mando/paddle')!.paso).toBeGreaterThanOrEqual(carga.paso)

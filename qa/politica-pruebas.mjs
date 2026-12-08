@@ -50,6 +50,7 @@ export function crearPlan(rutas) {
       else b.add('qa/e2e/juego.spec.ts')
     }
     if (id === 'disparo') { u.add('qa/disparo.test.ts'); b.add('qa/e2e/disparo.spec.ts') }
+    if (id === 'recepcion') b.add('qa/e2e/recepcion.spec.ts')
     if (id === 'espera') { u.add('qa/espera.test.ts'); b.add('qa/e2e/espera.spec.ts') }
     if (id === 'subibaja') { u.add('qa/causalidad-balancin.test.ts'); b.add('qa/e2e/causalidad.spec.ts') }
   }
