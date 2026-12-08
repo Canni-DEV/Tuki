@@ -26,7 +26,7 @@ it('desbloquea una variante independiente después de La curva sin alterar el si
   expect(acreditarVictoria(nivelPorId('curva'),p).desafios).toEqual(['Del libro a la mesa','El laberinto'])
   expect(disponible(n,p)).toBe(true)
   expect(proximo(p)?.id).toBe('libro')
-  expect(campana).toHaveLength(16)
+  expect(campana).toHaveLength(18)
   expect(campana).not.toContain(n)
   expect(variantes.map(v=>v.varianteDe)).toEqual(['taza','curva'])
   const selector=desafios(p,n)

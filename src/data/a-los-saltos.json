@@ -1,0 +1,203 @@
+{
+  "version": 1,
+  "revision": 2,
+  "id": "a-los-saltos",
+  "nombre": "A los saltos",
+  "objetivo": "Derribá la bandera con una sola cadena.",
+  "perfilFisico": "dispositivos-1",
+  "requiere": "mate",
+  "inventario": {
+    "domino": 15,
+    "bolita": 2,
+    "rampa": 0,
+    "embudo": 0,
+    "canal": 2,
+    "curva90": 1,
+    "pendulo": 1,
+    "taco": 2,
+    "lanzador": 4
+  },
+  "camara": {
+    "objetivo": [
+      0,
+      0.05,
+      0
+    ],
+    "azimut": 16,
+    "elevacion": 48,
+    "altoVisible": 1.02
+  },
+  "empujon": {
+    "pieza": "inicio",
+    "impulsoLocal": [
+      0,
+      0,
+      0.003
+    ],
+    "puntoLocal": [
+      0,
+      0.04,
+      0
+    ]
+  },
+  "objetos": [
+    {
+      "id": "pieza-1",
+      "tipo": "cajaCubicaGrande",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.3855436615751744,
+        0,
+        -0.38812579746589915
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "inicio",
+      "tipo": "inicio",
+      "apoyo": "pieza-1/apoyo",
+      "posicion": [
+        -0.4296669267734462,
+        0.12,
+        -0.3936466196582614
+      ],
+      "giroY": 91.88246897719557
+    },
+    {
+      "id": "meta",
+      "tipo": "meta",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.3536859116718703,
+        0,
+        0.41392659048122993
+      ],
+      "giroY": 88.18297023959087
+    },
+    {
+      "id": "pieza-10",
+      "tipo": "cajaZapatosGrande",
+      "apoyo": "tablero",
+      "posicion": [
+        0.004956806926908475,
+        0,
+        0.09907231586205953
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-12",
+      "tipo": "cajaZapatosGrande",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.2964236925466802,
+        0,
+        0.0643941287742009
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-13",
+      "tipo": "cajaZapatosGrande",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.29850181453295105,
+        0,
+        0.24507125403443453
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-17",
+      "tipo": "libroGrande",
+      "apoyo": "tablero",
+      "posicion": [
+        0.014996095638570699,
+        0,
+        0.2623776164995911
+      ],
+      "giroY": 0.41782380265226493
+    },
+    {
+      "id": "pieza-25",
+      "tipo": "cajaZapatosGrande",
+      "apoyo": "tablero",
+      "posicion": [
+        0.3066612066859832,
+        0,
+        0.036671428166529685
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-26",
+      "tipo": "cajaZapatosGrande",
+      "apoyo": "tablero",
+      "posicion": [
+        0.30691537598015234,
+        0,
+        0.2177347681429791
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-27",
+      "tipo": "pava",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.2673332996585336,
+        0,
+        -0.19842295264261467
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-28",
+      "tipo": "yerbera",
+      "apoyo": "tablero",
+      "posicion": [
+        0.18908690221603047,
+        0,
+        -0.4023185667910061
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-29",
+      "tipo": "taza",
+      "apoyo": "tablero",
+      "posicion": [
+        0.370549739874303,
+        0,
+        -0.3855522936676279
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-30",
+      "tipo": "vasito",
+      "apoyo": "tablero",
+      "posicion": [
+        0.28332114742614967,
+        0,
+        -0.4094679323565289
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-31",
+      "tipo": "mate",
+      "apoyo": "tablero",
+      "posicion": [
+        0.2884295854229556,
+        0,
+        -0.2904711745499371
+      ],
+      "giroY": 0
+    }
+  ],
+  "formatoMesa": "cuadrada",
+  "motivo": "Salta las cajas",
+  "contexto": "campana",
+  "ordenFisico": "geometria"
+}

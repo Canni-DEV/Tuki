@@ -1,0 +1,246 @@
+{
+  "nombre": "A los saltos",
+  "armado": {
+    "nivel": "a-los-saltos",
+    "revision": 2,
+    "perfilFisico": "dispositivos-1",
+    "piezas": [
+      {
+        "id": "pieza-2",
+        "tipo": "taco",
+        "apoyo": "pieza-1/apoyo",
+        "posicion": [
+          -0.34393595284826267,
+          0.12,
+          -0.3912912036384324
+        ],
+        "giroY": 90
+      },
+      {
+        "id": "pieza-3",
+        "tipo": "bolita",
+        "apoyo": "pieza-2/apoyo",
+        "posicion": [
+          -0.34176930869731126,
+          0.146,
+          -0.390825596023102
+        ],
+        "giroY": 0
+      },
+      {
+        "id": "pieza-4",
+        "tipo": "domino",
+        "apoyo": "pieza-1/apoyo",
+        "posicion": [
+          -0.39011210961192466,
+          0.12,
+          -0.39032586988287254
+        ],
+        "giroY": 91.06069104650135
+      },
+      {
+        "id": "pieza-5",
+        "tipo": "lanzador",
+        "configuracion": {
+          "clase": "lanzador",
+          "modo": "automatico",
+          "inclinacion": 60,
+          "potencia": "alta",
+          "demora": 0.5
+        },
+        "apoyo": "tablero",
+        "posicion": [
+          -0.2896724324389525,
+          0,
+          -0.3865918153776122
+        ],
+        "giroY": 90
+      },
+      {
+        "id": "pieza-6",
+        "tipo": "lanzador",
+        "apoyo": "tablero",
+        "posicion": [
+          0.06487793156498964,
+          0,
+          -0.38084932626668017
+        ],
+        "giroY": 332.5392218318519
+      },
+      {
+        "id": "pieza-8",
+        "tipo": "lanzador",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.0710707518817187,
+          0,
+          -0.14654283682560443
+        ],
+        "giroY": 90.24570458557412
+      },
+      {
+        "id": "pieza-9",
+        "tipo": "lanzador",
+        "configuracion": {
+          "clase": "lanzador",
+          "modo": "automatico",
+          "inclinacion": 60,
+          "potencia": "alta",
+          "demora": 0.5
+        },
+        "apoyo": "tablero",
+        "posicion": [
+          0.1943062748826062,
+          0,
+          -0.15020171668997978
+        ],
+        "giroY": 321.6023398436313
+      },
+      {
+        "id": "pieza-14",
+        "tipo": "canal",
+        "apoyo": "pieza-10/apoyo",
+        "posicion": [
+          0.01382190019340368,
+          0.10999999999999999,
+          0.07862631018363798
+        ],
+        "giroY": 353.592037337954
+      },
+      {
+        "id": "pieza-16",
+        "tipo": "curva90",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.04988673366735557,
+          0,
+          0.40777463911119616
+        ],
+        "giroY": 80.33681600053791
+      },
+      {
+        "id": "pieza-18",
+        "tipo": "canal",
+        "apoyo": "pieza-17/apoyo",
+        "posicion": [
+          -0.007261392425588681,
+          0.03,
+          0.2638426585331385
+        ],
+        "giroY": 353.77104248070026
+      },
+      {
+        "id": "pieza-7",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.08872872909141774,
+          0,
+          0.42709979726807884
+        ],
+        "giroY": 257.23492731393026
+      },
+      {
+        "id": "pieza-11",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.11971637339213685,
+          0,
+          0.41787557941328923
+        ],
+        "giroY": 252.17076154158502
+      },
+      {
+        "id": "pieza-15",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.15042741141243002,
+          0,
+          0.4141624132260538
+        ],
+        "giroY": 256.2284447323541
+      },
+      {
+        "id": "pieza-19",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.18656094273565732,
+          0,
+          0.40391370190511927
+        ],
+        "giroY": -94.62648062470706
+      },
+      {
+        "id": "pieza-20",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.2134729688012846,
+          0,
+          0.40173589267495297
+        ],
+        "giroY": -94.62648062470987
+      },
+      {
+        "id": "pieza-21",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.24039363638730166,
+          0,
+          0.40040542272175933
+        ],
+        "giroY": -94.62648062470996
+      },
+      {
+        "id": "pieza-22",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.2673056624529291,
+          0,
+          0.39822761349159314
+        ],
+        "giroY": -94.62648062470984
+      },
+      {
+        "id": "pieza-23",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.2942176885185565,
+          0,
+          0.39604980426142666
+        ],
+        "giroY": -94.62648062471006
+      },
+      {
+        "id": "pieza-24",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.3211041524539095,
+          0,
+          0.3962545470080438
+        ],
+        "giroY": -78.54406726780547
+      }
+    ],
+    "saldo": {
+      "domino": 5,
+      "bolita": 1,
+      "rampa": 0,
+      "embudo": 0,
+      "canal": 0,
+      "curva90": 0,
+      "pendulo": 1,
+      "taco": 1,
+      "lanzador": 0
+    },
+    "conexiones": []
+  },
+  "esperado": "victoria"
+}

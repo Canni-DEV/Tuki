@@ -9,6 +9,7 @@ const niveles = {
   vuelta: ['vuelta'], bajada: ['bajada'], subibaja: ['subibaja'], salto: ['salto'],
   recepcion: ['recepcion'], puerta: ['puerta'], disparo: ['disparo'], puente: ['puente'],
   espera: ['espera'], saltos: ['saltos'], contrapeso: ['contrapeso'], mate: ['mate'],
+  'a-los-saltos': ['a-los-saltos'], 'ciudad-de-cajas': ['ciudad-de-cajas'],
 }
 const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 export const omitirGPU = 'rendimiento real|Calidad con GPU real'
@@ -40,6 +41,11 @@ export function crearPlan(rutas) {
       u.add('qa/campana-dispositivos.test.ts') // Includes cross-level invariants/failure repairs.
       // Playwright prefixes the case title with its project and file.
       gruposB.push({ archivos: browser(['dispositivos']), filtro: `(?:^|\\s)${id}:` })
+    } else if (id === 'a-los-saltos' || id === 'ciudad-de-cajas') {
+      u.add('qa/campana-dispositivos.test.ts')
+      u.add('qa/secuencias.test.ts')
+      b.add('qa/e2e/final-campana.spec.ts')
+      if (id === 'ciudad-de-cajas') u.add('qa/cables.test.ts')
     } else if (id === 'curva-laberinto') {
       u.add('qa/laberinto.test.ts'); b.add('qa/e2e/laberinto.spec.ts')
     } else {

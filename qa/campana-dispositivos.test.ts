@@ -24,16 +24,24 @@ function ejecutar(a:Armado,velocidad=1) {
     return {resultado:sim.result,eventos,poses:sim.poses(),tick:sim.tick}
   }finally{sim.dispose()}
 }
-it('ordena 16 desafíos y reserva el péndulo para el taller',()=>{
-  expect(campana.map(n=>n.id)).toEqual(['recta','curva','libro','taza','vuelta','bajada','subibaja','salto','recepcion','puerta','disparo','puente','espera','saltos','contrapeso','mate'])
+it('ordena 18 desafíos y ofrece el péndulo en las dos mesas finales',()=>{
+  expect(campana.map(n=>n.id)).toEqual(['recta','curva','libro','taza','vuelta','bajada','subibaja','salto','recepcion','puerta','disparo','puente','espera','saltos','contrapeso','mate','a-los-saltos','ciudad-de-cajas'])
   for(const [i,n] of campana.entries()) {
     expect(n.requiere).toBe(i?campana[i-1].id:null)
-    expect(n.inventario.pendulo).toBe(0)
+    expect(n.inventario.pendulo).toBe(['a-los-saltos', 'ciudad-de-cajas'].includes(n.id) ? 1 : 0)
   }
   expect(permiteTipo('pendulo',['vuelta'])).toBe(true)
   for(const [tipo,nivel] of [['lanzador','salto'],['retenedor','espera'],['placa','saltos'],['elevador','contrapeso']] as const) {
     expect(permiteTipo(tipo,[])).toBe(false);expect(permiteTipo(tipo,[nivel])).toBe(true)
   }
+})
+it.each([
+  ['a-los-saltos-autor', 926],
+  ['ciudad-de-cajas', 944],
+] as const)('%s conserva el paso de victoria certificado por el autor', (id, paso) => {
+  const resultado = ejecutar(leer(id).armado)
+  expect(resultado.resultado).toBe('victoria')
+  expect(resultado.tick).toBe(paso)
 })
 it.each(nuevos.flatMap(id=>[id,id+'-alternativo',id+'-fallo']))('%s es construible y conserva su desenlace',id=>{
   const {armado,esperado}=leer(id),r=ejecutar(armado)

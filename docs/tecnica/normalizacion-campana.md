@@ -52,6 +52,14 @@ La palanca queda a 73,7 cm del inicio. La bandeja trae 42 dominós, una bolita, 
 
 La bandera está a 8,4 cm sobre el tablero. Entre el pedestal y la isla hay 5,8 cm sin apoyo. Dos pilas de cajas dejan una abertura de 3,5 cm para la hoja del puente. `qa/espera.test.ts` comprueba los rodeos laterales de fichas y bolita, la retirada del retenedor, el circuito desconectado y el ahorro de fichas. Además de las dos fichas de arranque, el recorrido que recorta 12 mm por dentro de las curvas necesita 26 fichas para ganar. Con 24 la fila se corta y con 25 acciona la palanca tarde. La copia al Taller conserva las 64 piezas instaladas, el empujón y el cableado.
 
+## Desafíos 17 y 18 · revisión 2 de los archivos de autor
+
+«A los saltos» se abre al completar «La mesa del mate». En su mesa cuadrada hay 14 objetos instalados. El armado del autor coloca 19 piezas, incluidos cuatro lanzadores, y termina con victoria en el paso 926. Sin el primer lanzador se corta la cadena.
+
+El armado del autor gana en 17 de las 24 variaciones de colocación. Una segunda solución conserva los cuatro saltos y sustituye la canaleta curva de la llegada por cinco dominós en arco. Esta referencia de campaña gana en 22 de las 24 variaciones.
+
+«Ciudad de cajas» se abre al completar «A los saltos». Su mesa clásica tiene 73 objetos instalados y tres palancas conectadas a sus puertas. La solución original coloca 83 piezas y gana en el paso 944. También gana con un dominó menos en el paso 956. Al desconectar los cables se corta el recorrido. La referencia supera los 24 ajustes de colocación.
+
 ## Pruebas reproducibles
 
 `qa/normalizacion.test.ts` comprueba, para cada uno de los 17 mapas:

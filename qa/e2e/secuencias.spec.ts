@@ -43,7 +43,7 @@ test('los tres cables del mate quedan fijos al colocar fichas y durante la caíd
   expect(await rutas()).toEqual(fijas)
 })
 
-test('el desafío 16 muestra el fallo de secuencia y cierra la campaña al corregirlo', async ({page}) => {
+test('el desafío 16 muestra el fallo de secuencia y abre A los saltos al corregirlo', async ({page}) => {
   await preparar(page,anteriores)
   await expect(page.getByRole('button',{name:'Jugar La mesa del mate'})).toBeVisible()
   await page.evaluate(() => window.tukiQA.cargar('mate', false, 'B0'))
@@ -54,7 +54,8 @@ test('el desafío 16 muestra el fallo de secuencia y cierra la campaña al corre
   await page.getByRole('button',{name:'Empujar'}).click()
   await expect(page.getByRole('heading',{name:'Completaste La mesa del mate'})).toBeVisible()
   await expect(page.locator('.test-state output')).toContainText('3/3 · B → A → C')
-  await expect(page.getByRole('button',{name:'Siguiente'})).toHaveCount(0)
+  await page.getByRole('button',{name:'Siguiente',exact:true}).click()
+  await expect(page.getByRole('heading', { name: '17 · A los saltos' })).toBeVisible()
   expect(await page.evaluate(()=>window.tukiPrueba.progreso())).toContain('mate')
 })
 for (const tactil of [false,true]) test.describe(tactil ? 'Torre táctil' : 'Torre con mouse', () => {

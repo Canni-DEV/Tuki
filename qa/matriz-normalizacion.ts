@@ -15,8 +15,8 @@ function probar(n:Nivel,a:Armado,lento=false){
     return {resultado:s.result,pasos:s.tick,eventos,poses:[...s.poses()]}
   }finally{s.dispose()}
 }
-const alternativas:Record<string,string>={'taza-fichas':'taza-mixta',mate:'mate-rodeo'}
-const esenciales:Record<string,string>={recta:'d3,d4',s:'d4,d5',rampa:'bola','taza-fichas':'d5',vuelta:'bola',bajada:'codo2',subibaja:'bola2',salto:'lanzador',recepcion:'lanzador',espera:'retenedor',saltos:'placa2',contrapeso:'elevador',laberinto:'pieza-18,pieza-19'}
+const alternativas:Record<string,string>={'taza-fichas':'taza-mixta',mate:'mate-rodeo','a-los-saltos':'a-los-saltos-autor'}
+const esenciales:Record<string,string>={recta:'d3,d4',s:'d4,d5',rampa:'bola','taza-fichas':'d5',vuelta:'bola',bajada:'codo2',subibaja:'bola2',salto:'lanzador',recepcion:'lanzador',espera:'retenedor',saltos:'placa2',contrapeso:'elevador',laberinto:'pieza-18,pieza-19','a-los-saltos':'pieza-5'}
 
 export function registrarNormalizacion(referencias: string[]) {
   beforeAll(initPhysics)

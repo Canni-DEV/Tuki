@@ -1,0 +1,939 @@
+{
+  "nombre": "Ciudad de cajas",
+  "armado": {
+    "nivel": "ciudad-de-cajas",
+    "revision": 2,
+    "perfilFisico": "dispositivos-1",
+    "piezas": [
+      {
+        "id": "pieza-29",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.34089235785845656,
+          0,
+          -0.2214612958304669
+        ],
+        "giroY": 90.00000000000074
+      },
+      {
+        "id": "pieza-30",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.31389235785845654,
+          0,
+          -0.22146129583046692
+        ],
+        "giroY": 90
+      },
+      {
+        "id": "pieza-31",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.2869367794324024,
+          0,
+          -0.2221757153641909
+        ],
+        "giroY": 90
+      },
+      {
+        "id": "pieza-32",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.2599367794324024,
+          0,
+          -0.22217571536419092
+        ],
+        "giroY": 90
+      },
+      {
+        "id": "pieza-33",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.23293677943240243,
+          0,
+          -0.22217571536419092
+        ],
+        "giroY": 89.99999999999926
+      },
+      {
+        "id": "pieza-34",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.20598120100634826,
+          0,
+          -0.2214612958304669
+        ],
+        "giroY": 89.99999999999926
+      },
+      {
+        "id": "pieza-35",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.17898120100634826,
+          0,
+          -0.2214612958304669
+        ],
+        "giroY": 89.99999999999926
+      },
+      {
+        "id": "pieza-36",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.15216539184129166,
+          0,
+          -0.2194866246865564
+        ],
+        "giroY": 85.23635830927309
+      },
+      {
+        "id": "pieza-37",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.12525835263063423,
+          0,
+          -0.2179587909527256
+        ],
+        "giroY": 85.23635830927468
+      },
+      {
+        "id": "pieza-38",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.09836223554633493,
+          0,
+          -0.21622477081435254
+        ],
+        "giroY": 80.53767779197443
+      },
+      {
+        "id": "pieza-39",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.07159054877551059,
+          0,
+          -0.21348647396479864
+        ],
+        "giroY": 85.23635830927383
+      },
+      {
+        "id": "pieza-40",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.04463183810041065,
+          0,
+          -0.21292916415880575
+        ],
+        "giroY": 94.76364169072696
+      },
+      {
+        "id": "pieza-41",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.01009566388244455,
+          0,
+          -0.2163836190426171
+        ],
+        "giroY": 89.99999999999926
+      },
+      {
+        "id": "pieza-53",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          0.3220889694373947,
+          0,
+          -0.07643413048449942
+        ],
+        "giroY": -85.2363583092742
+      },
+      {
+        "id": "pieza-54",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          0.29537972438834814,
+          0,
+          -0.07295812587972861
+        ],
+        "giroY": -85.23635830927383
+      },
+      {
+        "id": "pieza-55",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          0.26848727008111517,
+          0,
+          -0.07143319374843159
+        ],
+        "giroY": -89.99999999999962
+      },
+      {
+        "id": "pieza-56",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          0.24155611845619526,
+          0,
+          -0.0703347888749703
+        ],
+        "giroY": -80.5376777919745
+      },
+      {
+        "id": "pieza-57",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          0.2148047294535443,
+          0,
+          -0.0673151722690809
+        ],
+        "giroY": -85.23635830927383
+      },
+      {
+        "id": "pieza-58",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          0.18794018890078718,
+          0,
+          -0.06532810805121748
+        ],
+        "giroY": -80.53767779197402
+      },
+      {
+        "id": "pieza-59",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          0.1609597082783677,
+          0,
+          -0.06500341794491578
+        ],
+        "giroY": -90
+      },
+      {
+        "id": "pieza-60",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          0.1339597082783677,
+          0,
+          -0.06500341794491578
+        ],
+        "giroY": -90.00000000000037
+      },
+      {
+        "id": "pieza-61",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          0.10695970827836772,
+          0,
+          -0.06500341794491578
+        ],
+        "giroY": -90
+      },
+      {
+        "id": "pieza-62",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          0.07995970827836774,
+          0,
+          -0.06500341794491578
+        ],
+        "giroY": -90
+      },
+      {
+        "id": "pieza-63",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          0.05295970827836767,
+          0,
+          -0.06500341794491576
+        ],
+        "giroY": -90
+      },
+      {
+        "id": "pieza-64",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          0.025959708278367584,
+          0,
+          -0.06500341794491578
+        ],
+        "giroY": -89.99999999999962
+      },
+      {
+        "id": "pieza-65",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.0010402917216323828,
+          0,
+          -0.06500341794491578
+        ],
+        "giroY": -90.00000000000037
+      },
+      {
+        "id": "pieza-66",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.028040291721632325,
+          0,
+          -0.06500341794491576
+        ],
+        "giroY": -90
+      },
+      {
+        "id": "pieza-67",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.05504029172163243,
+          0,
+          -0.06500341794491576
+        ],
+        "giroY": -90
+      },
+      {
+        "id": "pieza-68",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.0820402917216325,
+          0,
+          -0.06500341794491578
+        ],
+        "giroY": -90
+      },
+      {
+        "id": "pieza-69",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.10900227223193476,
+          0,
+          -0.0655639211646897
+        ],
+        "giroY": -94.76364169072617
+      },
+      {
+        "id": "pieza-70",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.135907026999795,
+          0,
+          -0.06714667654608772
+        ],
+        "giroY": -90
+      },
+      {
+        "id": "pieza-71",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.16286260542584918,
+          0,
+          -0.0678610960798117
+        ],
+        "giroY": -90
+      },
+      {
+        "id": "pieza-72",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.1898626054258493,
+          0,
+          -0.0678610960798117
+        ],
+        "giroY": -90
+      },
+      {
+        "id": "pieza-73",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.2166531559810923,
+          0,
+          -0.06540852984115347
+        ],
+        "giroY": -80.53767779197402
+      },
+      {
+        "id": "pieza-74",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.24358255911873977,
+          0,
+          -0.0642889984111918
+        ],
+        "giroY": -90
+      },
+      {
+        "id": "pieza-75",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.27058255911873963,
+          0,
+          -0.0642889984111918
+        ],
+        "giroY": -90
+      },
+      {
+        "id": "pieza-76",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.29729547472789497,
+          0,
+          -0.06767960926748086
+        ],
+        "giroY": -99.46232220802537
+      },
+      {
+        "id": "pieza-77",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.32421957374718285,
+          0,
+          -0.06895207120227097
+        ],
+        "giroY": -99.46232220802563
+      },
+      {
+        "id": "pieza-78",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.35119896406937884,
+          0,
+          -0.06928993514725967
+        ],
+        "giroY": -90
+      },
+      {
+        "id": "pieza-114",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          0.20034062781422518,
+          0,
+          0.23171148271687425
+        ],
+        "giroY": 269.5419814567077
+      },
+      {
+        "id": "pieza-115",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          0.15247887977892755,
+          0,
+          0.23515722102967612
+        ],
+        "giroY": -82.87498365109897
+      },
+      {
+        "id": "pieza-116",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          0.11785438033125308,
+          0,
+          0.2389406501735643
+        ],
+        "giroY": 273.90104286616054
+      },
+      {
+        "id": "pieza-117",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          0.08117587432543019,
+          0,
+          0.244413897682974
+        ],
+        "giroY": -90
+      },
+      {
+        "id": "pieza-118",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          0.05434299768027823,
+          0,
+          0.24231059289234233
+        ],
+        "giroY": -93.57633437499861
+      },
+      {
+        "id": "pieza-119",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          0.02740679117779407,
+          0,
+          0.24101124818810798
+        ],
+        "giroY": -97.1250163489009
+      },
+      {
+        "id": "pieza-120",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          0.0005060190481045831,
+          0,
+          0.23916537381706338
+        ],
+        "giroY": -97.12501634890256
+      },
+      {
+        "id": "pieza-121",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.02636821884150642,
+          0,
+          0.23683028695714126
+        ],
+        "giroY": -90
+      },
+      {
+        "id": "pieza-122",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.053344588995491805,
+          0,
+          0.2363247129087523
+        ],
+        "giroY": -90
+      },
+      {
+        "id": "pieza-123",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.08027369945744867,
+          0,
+          0.23480799076358577
+        ],
+        "giroY": -90
+      },
+      {
+        "id": "pieza-124",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.10722643976541989,
+          0,
+          0.23379684266680803
+        ],
+        "giroY": -89.9999999999992
+      },
+      {
+        "id": "pieza-125",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.13421649423037546,
+          0,
+          0.23357408223390533
+        ],
+        "giroY": -97.12501634890121
+      },
+      {
+        "id": "pieza-126",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.16113192038136237,
+          0,
+          0.23177454647325274
+        ],
+        "giroY": -89.9999999999992
+      },
+      {
+        "id": "pieza-127",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.18810390606002145,
+          0,
+          0.23113553516650479
+        ],
+        "giroY": -97.12501634890103
+      },
+      {
+        "id": "pieza-128",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.21498369803585501,
+          0,
+          0.230763398376475
+        ],
+        "giroY": -90
+      },
+      {
+        "id": "pieza-129",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.24196006818984062,
+          0,
+          0.23126897242486377
+        ],
+        "giroY": -90
+      },
+      {
+        "id": "pieza-130",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.2688661532373591,
+          0,
+          0.23309252202592537
+        ],
+        "giroY": -82.87498365109897
+      },
+      {
+        "id": "pieza-131",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.29581902520241504,
+          0,
+          0.23412335104775894
+        ],
+        "giroY": -82.87498365109744
+      },
+      {
+        "id": "pieza-132",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.3215191048645838,
+          0,
+          0.24095837807416526
+        ],
+        "giroY": -79.38034472384325
+      },
+      {
+        "id": "pieza-133",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.34847991780265325,
+          0,
+          0.2414639521225542
+        ],
+        "giroY": -90
+      },
+      {
+        "id": "pieza-134",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          -0.3752477505483598,
+          0,
+          0.24438822747010974
+        ],
+        "giroY": -82.87498365109819
+      },
+      {
+        "id": "pieza-136",
+        "tipo": "domino",
+        "apoyo": "pieza-49/apoyo",
+        "posicion": [
+          0.035942249855688765,
+          0.012,
+          -0.21901378207478306
+        ],
+        "giroY": 90
+      },
+      {
+        "id": "pieza-137",
+        "tipo": "domino",
+        "apoyo": "pieza-49/apoyo",
+        "posicion": [
+          0.07140688299405479,
+          0.012,
+          -0.22762662155124336
+        ],
+        "giroY": 90
+      },
+      {
+        "id": "pieza-138",
+        "tipo": "domino",
+        "apoyo": "pieza-49/apoyo",
+        "posicion": [
+          0.10281841520232197,
+          0.012,
+          -0.23775937387649088
+        ],
+        "giroY": 90
+      },
+      {
+        "id": "pieza-139",
+        "tipo": "domino",
+        "apoyo": "pieza-47/apoyo",
+        "posicion": [
+          0.13748299602969172,
+          0.024,
+          -0.23842243604587815
+        ],
+        "giroY": 90
+      },
+      {
+        "id": "pieza-140",
+        "tipo": "domino",
+        "apoyo": "pieza-47/apoyo",
+        "posicion": [
+          0.18396942662320392,
+          0.024,
+          -0.23892229013828153
+        ],
+        "giroY": 90
+      },
+      {
+        "id": "pieza-141",
+        "tipo": "domino",
+        "apoyo": "pieza-46/apoyo",
+        "posicion": [
+          0.23032565059896615,
+          0.036000000000000004,
+          -0.23755201831876033
+        ],
+        "giroY": 90
+      },
+      {
+        "id": "pieza-142",
+        "tipo": "domino",
+        "apoyo": "pieza-46/apoyo",
+        "posicion": [
+          0.27716735461067854,
+          0.036000000000000004,
+          -0.23853815945584905
+        ],
+        "giroY": 90
+      },
+      {
+        "id": "pieza-143",
+        "tipo": "domino",
+        "apoyo": "pieza-50/apoyo",
+        "posicion": [
+          0.32249242838420744,
+          0.055,
+          -0.24020572116219407
+        ],
+        "giroY": 90
+      },
+      {
+        "id": "pieza-153",
+        "tipo": "domino",
+        "apoyo": "pieza-150/apoyo",
+        "posicion": [
+          -0.3637411558346557,
+          0.11,
+          0.12055812965786881
+        ],
+        "giroY": 88.68198212148963
+      },
+      {
+        "id": "pieza-98",
+        "tipo": "rampa",
+        "apoyo": "tablero",
+        "posicion": [
+          0.029238897787738572,
+          0,
+          0.08338215711760472
+        ],
+        "giroY": 90
+      },
+      {
+        "id": "pieza-99",
+        "tipo": "taco",
+        "apoyo": "pieza-82/apoyo",
+        "posicion": [
+          -0.14689699046343463,
+          0.055,
+          0.0873039409466958
+        ],
+        "giroY": 90
+      },
+      {
+        "id": "pieza-100",
+        "tipo": "bolita",
+        "apoyo": "pieza-99/apoyo",
+        "posicion": [
+          -0.1463386662148366,
+          0.08099999999999999,
+          0.0843674230156733
+        ],
+        "giroY": 90
+      },
+      {
+        "id": "pieza-161",
+        "tipo": "curva90",
+        "apoyo": "tablero",
+        "posicion": [
+          0.35008293952916114,
+          0,
+          0.10676683382307549
+        ],
+        "giroY": 180
+      },
+      {
+        "id": "pieza-163",
+        "tipo": "taco",
+        "apoyo": "pieza-152/apoyo",
+        "posicion": [
+          -0.3135984259018798,
+          0.11,
+          0.10519628035722772
+        ],
+        "giroY": 90
+      },
+      {
+        "id": "pieza-164",
+        "tipo": "bolita",
+        "apoyo": "pieza-163/apoyo",
+        "posicion": [
+          -0.3213958888698842,
+          0.136,
+          0.10527077272394059
+        ],
+        "giroY": 0
+      },
+      {
+        "id": "pieza-165",
+        "tipo": "domino",
+        "apoyo": "pieza-152/apoyo",
+        "posicion": [
+          -0.33549367634618427,
+          0.11,
+          0.10731777695130039
+        ],
+        "giroY": 90
+      },
+      {
+        "id": "pieza-166",
+        "tipo": "canal",
+        "apoyos": [
+          "pieza-92/apoyo",
+          "pieza-93/apoyo"
+        ],
+        "apoyo": "pieza-93/apoyo",
+        "posicion": [
+          -0.08779936277410808,
+          0.055,
+          0.084974283864841
+        ],
+        "giroY": 90
+      },
+      {
+        "id": "pieza-167",
+        "tipo": "domino",
+        "apoyo": "pieza-80/apoyo",
+        "posicion": [
+          -0.2792897540375658,
+          0.055,
+          0.10399499962624784
+        ],
+        "giroY": 90
+      },
+      {
+        "id": "pieza-168",
+        "tipo": "domino",
+        "apoyo": "pieza-81/apoyo",
+        "posicion": [
+          -0.23452320064471158,
+          0.055,
+          0.1020347302012923
+        ],
+        "giroY": 90
+      },
+      {
+        "id": "pieza-169",
+        "tipo": "domino",
+        "apoyo": "pieza-81/apoyo",
+        "posicion": [
+          -0.20723207536478427,
+          0.055,
+          0.10069289778198895
+        ],
+        "giroY": 90
+      },
+      {
+        "id": "pieza-170",
+        "tipo": "domino",
+        "apoyo": "pieza-82/apoyo",
+        "posicion": [
+          -0.18055331544481865,
+          0.055,
+          0.08942236586606464
+        ],
+        "giroY": 90
+      },
+      {
+        "id": "pieza-102",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          0.263432222419001,
+          0,
+          0.2113084969622405
+        ],
+        "giroY": -90
+      },
+      {
+        "id": "pieza-103",
+        "tipo": "domino",
+        "apoyo": "tablero",
+        "posicion": [
+          0.23526574893527355,
+          0,
+          0.22593836656180716
+        ],
+        "giroY": -90
+      }
+    ],
+    "saldo": {
+      "domino": 10,
+      "bolita": 3,
+      "rampa": 0,
+      "embudo": 0,
+      "canal": 1,
+      "curva90": 0,
+      "pendulo": 1,
+      "taco": 3
+    },
+    "conexiones": []
+  },
+  "esperado": "victoria"
+}

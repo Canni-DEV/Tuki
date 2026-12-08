@@ -1,0 +1,914 @@
+{
+  "version": 1,
+  "revision": 2,
+  "id": "ciudad-de-cajas",
+  "nombre": "Ciudad de cajas",
+  "objetivo": "Derribá la bandera con una sola cadena.",
+  "perfilFisico": "dispositivos-1",
+  "requiere": "a-los-saltos",
+  "inventario": {
+    "domino": 86,
+    "bolita": 5,
+    "rampa": 1,
+    "embudo": 0,
+    "canal": 2,
+    "curva90": 1,
+    "pendulo": 1,
+    "taco": 5
+  },
+  "camara": {
+    "objetivo": [
+      0,
+      0.05,
+      0
+    ],
+    "azimut": 16,
+    "elevacion": 48,
+    "altoVisible": 0.64
+  },
+  "empujon": {
+    "pieza": "inicio",
+    "impulsoLocal": [
+      0,
+      0,
+      0.003
+    ],
+    "puntoLocal": [
+      0,
+      0.04,
+      0
+    ]
+  },
+  "objetos": [
+    {
+      "id": "inicio",
+      "tipo": "inicio",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.3724557766631342,
+        0,
+        -0.2204951605391412
+      ],
+      "giroY": 90
+    },
+    {
+      "id": "meta",
+      "tipo": "meta",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.39933932997469246,
+        0,
+        0.23970025139555884
+      ],
+      "giroY": -90
+    },
+    {
+      "id": "pieza-1",
+      "tipo": "cajaZapatos",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.3257937265687033,
+        0,
+        -0.14908540598364206
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-2",
+      "tipo": "cajaZapatos",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.1584458851541917,
+        0,
+        -0.1453137916336107
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-3",
+      "tipo": "cajaZapatos",
+      "apoyo": "tablero",
+      "posicion": [
+        0.007991441775973662,
+        0,
+        -0.14239474097989002
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-4",
+      "tipo": "cajaZapatos",
+      "apoyo": "tablero",
+      "posicion": [
+        0.17614399581932724,
+        0,
+        -0.1447588001247455
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-5",
+      "tipo": "cajaCubica",
+      "apoyo": "tablero",
+      "posicion": [
+        0.28711817635885906,
+        0,
+        -0.13652459044931153
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-6",
+      "tipo": "cajaCubica",
+      "apoyo": "tablero",
+      "posicion": [
+        0.3438394357947744,
+        0,
+        -0.18365192257962895
+      ],
+      "giroY": 270
+    },
+    {
+      "id": "pieza-7",
+      "tipo": "palanca",
+      "apoyo": "pieza-50/apoyo",
+      "posicion": [
+        0.35600701238810817,
+        0.055,
+        -0.2399160808236872
+      ],
+      "giroY": -90
+    },
+    {
+      "id": "pieza-8",
+      "tipo": "puerta",
+      "apoyo": "tablero",
+      "posicion": [
+        0.36362193260866893,
+        0,
+        -0.04851824813834109
+      ],
+      "giroY": 90
+    },
+    {
+      "id": "pieza-9",
+      "tipo": "cajaZapatos",
+      "apoyo": "tablero",
+      "posicion": [
+        0.3270252763712648,
+        0,
+        0.02183773701584483
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-10",
+      "tipo": "cajaZapatos",
+      "apoyo": "tablero",
+      "posicion": [
+        0.16367691436043313,
+        0,
+        0.025576037184664745
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-11",
+      "tipo": "cajaZapatos",
+      "apoyo": "tablero",
+      "posicion": [
+        0.0007275581086181111,
+        0,
+        0.015324424951088695
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-12",
+      "tipo": "cajaZapatos",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.16526378491393487,
+        0,
+        0.01315459668077011
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-13",
+      "tipo": "cajaCubica",
+      "apoyo": "tablero",
+      "posicion": [
+        0.3619850275765765,
+        0,
+        -0.1269309652440129
+      ],
+      "giroY": -90
+    },
+    {
+      "id": "pieza-14",
+      "tipo": "cajaZapatos",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.3298691061030651,
+        0,
+        0.016137385567062307
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-15",
+      "tipo": "palanca",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.38242395691613157,
+        0,
+        -0.07412968601941236
+      ],
+      "giroY": 90
+    },
+    {
+      "id": "pieza-16",
+      "tipo": "puerta",
+      "apoyo": "pieza-150/apoyo",
+      "posicion": [
+        -0.3891259128501758,
+        0.11,
+        0.09648000270277667
+      ],
+      "giroY": 269.5013332114793
+    },
+    {
+      "id": "pieza-17",
+      "tipo": "cajaZapatos",
+      "apoyos": [
+        "pieza-11/apoyo",
+        "pieza-12/apoyo"
+      ],
+      "apoyo": "pieza-11/apoyo",
+      "posicion": [
+        -0.06821945333961951,
+        0.05,
+        0.014360218981703587
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-18",
+      "tipo": "cajaZapatos",
+      "apoyos": [
+        "pieza-10/apoyo",
+        "pieza-11/apoyo"
+      ],
+      "apoyo": "pieza-10/apoyo",
+      "posicion": [
+        0.11875734859505,
+        0.05,
+        0.014608848151556497
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-19",
+      "tipo": "cajaCubica",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.38546409272084603,
+        0,
+        0.17754339964024163
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-20",
+      "tipo": "cajaCubica",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.32439481685159943,
+        0,
+        0.1777921620286559
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-21",
+      "tipo": "cajaCubica",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.2659547295177904,
+        0,
+        0.17377891867118192
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-22",
+      "tipo": "cajaCubica",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.20853275923852796,
+        0,
+        0.1729517982703474
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-23",
+      "tipo": "cajaCubica",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.1496397699592098,
+        0,
+        0.17237884350254
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-24",
+      "tipo": "cajaCubica",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.09199801906521864,
+        0,
+        0.16638311745805792
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-25",
+      "tipo": "cajaCubica",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.035143335583690705,
+        0,
+        0.16810556708097446
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-26",
+      "tipo": "cajaCubica",
+      "apoyo": "tablero",
+      "posicion": [
+        0.021537175674099726,
+        0,
+        0.16847482214014636
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-27",
+      "tipo": "cajaCubica",
+      "apoyo": "tablero",
+      "posicion": [
+        0.07929576470120502,
+        0,
+        0.1664511209192121
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-28",
+      "tipo": "cajaCubicaGrande",
+      "apoyo": "tablero",
+      "posicion": [
+        0.16957744731558477,
+        0,
+        0.14893410969609466
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-44",
+      "tipo": "bolsillo",
+      "apoyo": "tablero",
+      "posicion": [
+        0.2659856957041111,
+        0,
+        -0.22877764479741608
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-45",
+      "tipo": "bolsillo",
+      "apoyo": "pieza-44/apoyo",
+      "posicion": [
+        0.26751313507324237,
+        0.012,
+        -0.22852306246878323
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-46",
+      "tipo": "bolsillo",
+      "apoyo": "pieza-45/apoyo",
+      "posicion": [
+        0.2678726618377702,
+        0.024,
+        -0.2287219491551717
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-47",
+      "tipo": "bolsillo",
+      "apoyo": "pieza-48/apoyo",
+      "posicion": [
+        0.16895491549409788,
+        0.012,
+        -0.23331282089511518
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-48",
+      "tipo": "bolsillo",
+      "apoyo": "tablero",
+      "posicion": [
+        0.16845478775642003,
+        0,
+        -0.23044146805184323
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-49",
+      "tipo": "bolsillo",
+      "apoyo": "tablero",
+      "posicion": [
+        0.07198538827575593,
+        0,
+        -0.2319876831470673
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-50",
+      "tipo": "cajaCubica",
+      "apoyo": "tablero",
+      "posicion": [
+        0.34537365825293365,
+        0,
+        -0.23968271722471923
+      ],
+      "giroY": 270
+    },
+    {
+      "id": "pieza-51",
+      "tipo": "cajaCubica",
+      "apoyos": [
+        "pieza-13/apoyo",
+        "pieza-5/apoyo",
+        "pieza-6/apoyo"
+      ],
+      "apoyo": "pieza-5/apoyo",
+      "posicion": [
+        0.31993808637593024,
+        0.055,
+        -0.1311682771248852
+      ],
+      "giroY": -90
+    },
+    {
+      "id": "pieza-52",
+      "tipo": "cajaCubica",
+      "apoyo": "pieza-13/apoyo",
+      "posicion": [
+        0.3752027484349072,
+        0.055,
+        -0.12819284353065719
+      ],
+      "giroY": -90
+    },
+    {
+      "id": "pieza-135",
+      "tipo": "cajaCubica",
+      "apoyo": "pieza-5/apoyo",
+      "posicion": [
+        0.2650284776374143,
+        0.055,
+        -0.13796812745165044
+      ],
+      "giroY": -90
+    },
+    {
+      "id": "pieza-144",
+      "tipo": "cajaZapatos",
+      "apoyos": [
+        "pieza-2/apoyo",
+        "pieza-3/apoyo"
+      ],
+      "apoyo": "pieza-3/apoyo",
+      "posicion": [
+        -0.06410860895652704,
+        0.05,
+        -0.1389893335577841
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-145",
+      "tipo": "cajaZapatos",
+      "apoyos": [
+        "pieza-144/apoyo",
+        "pieza-17/apoyo"
+      ],
+      "apoyo": "pieza-17/apoyo",
+      "posicion": [
+        -0.0324850103100256,
+        0.1,
+        -0.059121154388235064
+      ],
+      "giroY": -90
+    },
+    {
+      "id": "pieza-146",
+      "tipo": "cajaZapatos",
+      "apoyos": [
+        "pieza-1/apoyo",
+        "pieza-2/apoyo"
+      ],
+      "apoyo": "pieza-2/apoyo",
+      "posicion": [
+        -0.2224729408431462,
+        0.05,
+        -0.14256004716180581
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-147",
+      "tipo": "cajaZapatos",
+      "apoyos": [
+        "pieza-12/apoyo",
+        "pieza-14/apoyo"
+      ],
+      "apoyo": "pieza-12/apoyo",
+      "posicion": [
+        -0.22396823799203425,
+        0.05,
+        0.011545090192091767
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-148",
+      "tipo": "cajaZapatos",
+      "apoyos": [
+        "pieza-144/apoyo",
+        "pieza-146/apoyo",
+        "pieza-147/apoyo",
+        "pieza-17/apoyo"
+      ],
+      "apoyo": "pieza-17/apoyo",
+      "posicion": [
+        -0.1399238226057224,
+        0.1,
+        -0.06131643531619963
+      ],
+      "giroY": 90
+    },
+    {
+      "id": "pieza-149",
+      "tipo": "cajaCubica",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.3824456721510262,
+        0,
+        0.10763938780744349
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-150",
+      "tipo": "cajaCubica",
+      "apoyo": "pieza-149/apoyo",
+      "posicion": [
+        -0.38303770454663383,
+        0.055,
+        0.10733503148024404
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-151",
+      "tipo": "cajaCubica",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.32702602045323315,
+        0,
+        0.10776357791655533
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-152",
+      "tipo": "cajaCubica",
+      "apoyo": "pieza-151/apoyo",
+      "posicion": [
+        -0.3270632740621316,
+        0.055,
+        0.10673434675728405
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-157",
+      "tipo": "cajaZapatos",
+      "apoyo": "pieza-18/apoyo",
+      "posicion": [
+        0.11512888999971518,
+        0.1,
+        0.04340707941102673
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-42",
+      "tipo": "cajaCubica",
+      "apoyo": "pieza-19/apoyo",
+      "posicion": [
+        -0.3859347015906798,
+        0.055,
+        0.17701443376934636
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-43",
+      "tipo": "cajaCubica",
+      "apoyo": "pieza-20/apoyo",
+      "posicion": [
+        -0.32313297090683524,
+        0.055,
+        0.17743876978748052
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-79",
+      "tipo": "cajaCubica",
+      "apoyo": "pieza-21/apoyo",
+      "posicion": [
+        -0.26627194447686797,
+        0.055,
+        0.1744684176605419
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-80",
+      "tipo": "cajaCubica",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.2713187487369336,
+        0,
+        0.10224613615491271
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-81",
+      "tipo": "cajaCubica",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.2158408840819445,
+        0,
+        0.10288492694712517
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-82",
+      "tipo": "cajaCubica",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.16086369279854917,
+        0,
+        0.10203089792768241
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-83",
+      "tipo": "cajaCubica",
+      "apoyo": "pieza-22/apoyo",
+      "posicion": [
+        -0.20635879783457897,
+        0.055,
+        0.1740434536230687
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-84",
+      "tipo": "cajaCubica",
+      "apoyo": "pieza-23/apoyo",
+      "posicion": [
+        -0.14992210742274573,
+        0.055,
+        0.17192177353239826
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-85",
+      "tipo": "cajaCubica",
+      "apoyo": "pieza-24/apoyo",
+      "posicion": [
+        -0.09263674497464428,
+        0.055,
+        0.1710731014961301
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-86",
+      "tipo": "cajaCubica",
+      "apoyos": [
+        "pieza-25/apoyo",
+        "pieza-26/apoyo"
+      ],
+      "apoyo": "pieza-25/apoyo",
+      "posicion": [
+        -0.033450200173505855,
+        0.055,
+        0.17064876547799604
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-87",
+      "tipo": "cajaCubica",
+      "apoyo": "pieza-26/apoyo",
+      "posicion": [
+        0.02213781820205929,
+        0.055,
+        0.16937575742359368
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-88",
+      "tipo": "cajaCubica",
+      "apoyo": "pieza-27/apoyo",
+      "posicion": [
+        0.07815017259575843,
+        0.055,
+        0.16895142140545966
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-89",
+      "tipo": "cajaCubica",
+      "apoyo": "pieza-42/apoyo",
+      "posicion": [
+        -0.38857163357195984,
+        0.11,
+        0.1738863847355142
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-90",
+      "tipo": "cajaCubica",
+      "apoyo": "pieza-43/apoyo",
+      "posicion": [
+        -0.32450978346619264,
+        0.11,
+        0.17940989775280203
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-91",
+      "tipo": "cajaCubica",
+      "apoyo": "pieza-79/apoyo",
+      "posicion": [
+        -0.26564804333339737,
+        0.11,
+        0.17568638680516213
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-92",
+      "tipo": "cajaCubica",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.10511167731860929,
+        0,
+        0.10030562987378588
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-93",
+      "tipo": "cajaCubica",
+      "apoyo": "tablero",
+      "posicion": [
+        -0.04927209718817581,
+        0,
+        0.09969235332748469
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-94",
+      "tipo": "palanca",
+      "apoyo": "tablero",
+      "posicion": [
+        0.37272218645510347,
+        0,
+        0.14724732851767125
+      ],
+      "giroY": 180
+    },
+    {
+      "id": "pieza-95",
+      "tipo": "cajaCubica",
+      "apoyo": "tablero",
+      "posicion": [
+        0.25890227203603144,
+        0,
+        0.12675883048076791
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-96",
+      "tipo": "vasito",
+      "apoyo": "tablero",
+      "posicion": [
+        0.32183811355302705,
+        0,
+        0.1333581131253337
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-97",
+      "tipo": "puerta",
+      "apoyo": "tablero",
+      "posicion": [
+        0.2882962334960728,
+        0,
+        0.23837614252213632
+      ],
+      "giroY": 90
+    },
+    {
+      "id": "pieza-101",
+      "tipo": "cajaCubica",
+      "apoyo": "tablero",
+      "posicion": [
+        0.3309586887622138,
+        0,
+        0.2089168946760675
+      ],
+      "giroY": 0
+    },
+    {
+      "id": "pieza-104",
+      "tipo": "cajaZapatos",
+      "apoyos": [
+        "pieza-3/apoyo",
+        "pieza-4/apoyo"
+      ],
+      "apoyo": "pieza-4/apoyo",
+      "posicion": [
+        0.14807226788826996,
+        0.05,
+        -0.1447717531313671
+      ],
+      "giroY": 0
+    }
+  ],
+  "formatoMesa": "clasica",
+  "motivo": "Organizando, enumerando y revisando cajas.",
+  "contexto": "campana",
+  "ordenFisico": "geometria",
+  "instalacion": {
+    "conexiones": [
+      {
+        "mando": "pieza-7",
+        "receptor": "pieza-8",
+        "guias": []
+      },
+      {
+        "mando": "pieza-15",
+        "receptor": "pieza-16",
+        "guias": []
+      },
+      {
+        "mando": "pieza-94",
+        "receptor": "pieza-97",
+        "guias": []
+      }
+    ],
+    "secuencias": []
+  }
+}
