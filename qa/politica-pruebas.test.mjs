@@ -70,8 +70,12 @@ test('nivel conserva normalización completa del nivel y casos sin títulos filt
   assert.ok(espera.navegador.some(g => g.archivos.includes('qa/e2e/espera.spec.ts')))
   const recepcion = crearPlan(['src/data/recepcion.json'])
   assert.ok(recepcion.navegador.some(g => g.archivos.includes('qa/e2e/recepcion.spec.ts')))
-  for (const id of ['a-los-saltos', 'ciudad-de-cajas']) {
-    const final = crearPlan(['qa/fixtures/' + id + '.json'])
+  for (const id of ['a-los-saltos', 'ciudad-de-cajas', 'correo', 'turno', 'puente-de-doble-uso']) {
+    const final = crearPlan(['src/data/' + id + '.json'])
+    for (const sufijo of ['', '-alternativo']) {
+      const fixture = crearPlan(['qa/fixtures/' + id + sufijo + '.json'])
+      assert.deepEqual(fixture.categorias, final.categorias)
+    }
     assert.ok(final.unitarias.some(g => g.filtro === '^(' + id + ') '))
     assert.ok(final.navegador.some(g => g.archivos.includes('qa/e2e/final-campana.spec.ts')))
     assert.deepEqual(final.proyectos, ['chromium', 'firefox'])

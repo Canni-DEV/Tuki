@@ -622,7 +622,8 @@ function cabecera() {
   if (modoRevision) return '<header class="game-head"><h1>' + html(nivel.nombre) + '</h1><div class="cam-controls">' +
     iconButton('desplazar-vista', 'Desplazar vista', 'desplazar') + iconButton('superior', 'Vista superior', 'planta') +
     iconButton('encuadrar', 'Ver mesa', 'mesa') + '</div></header>'
-  const indice = contextoDe(nivel) !== 'campana' || nivel.varianteDe ? '' : '<span class="numero">' + nOrden(nivel) + ' · </span>'
+  const orden = contextoDe(nivel) === 'campana' && nOrden(nivel)
+  const indice = orden ? '<span class="numero">' + orden + ' · </span>' : ''
   return '<header class="game-head"><div class="game-id">' +
     iconButton(autorDesafio ? 'volver-autor' : contextoDe(nivel) !== 'campana' ? 'biblioteca' : 'selector',
       autorDesafio ? 'Volver al autor' : contextoDe(nivel) !== 'campana' ? 'Volver a mis mesas' : 'Volver a desafíos', 'atras') +

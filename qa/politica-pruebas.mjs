@@ -10,6 +10,7 @@ const niveles = {
   recepcion: ['recepcion'], puerta: ['puerta'], disparo: ['disparo'], puente: ['puente'],
   espera: ['espera'], saltos: ['saltos'], contrapeso: ['contrapeso'], mate: ['mate'],
   'a-los-saltos': ['a-los-saltos'], 'ciudad-de-cajas': ['ciudad-de-cajas'],
+  correo: ['correo'], turno: ['turno'], 'puente-de-doble-uso': ['puente-de-doble-uso'],
 }
 const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 export const omitirGPU = 'rendimiento real|Calidad con GPU real'
@@ -41,11 +42,11 @@ export function crearPlan(rutas) {
       u.add('qa/campana-dispositivos.test.ts') // Includes cross-level invariants/failure repairs.
       // Playwright prefixes the case title with its project and file.
       gruposB.push({ archivos: browser(['dispositivos']), filtro: `(?:^|\\s)${id}:` })
-    } else if (id === 'a-los-saltos' || id === 'ciudad-de-cajas') {
+    } else if (['a-los-saltos','ciudad-de-cajas','correo','turno','puente-de-doble-uso'].includes(id)) {
       u.add('qa/campana-dispositivos.test.ts')
       u.add('qa/secuencias.test.ts')
       b.add('qa/e2e/final-campana.spec.ts')
-      if (id === 'ciudad-de-cajas') u.add('qa/cables.test.ts')
+      if (id !== 'a-los-saltos') u.add('qa/cables.test.ts')
     } else if (id === 'curva-laberinto') {
       u.add('qa/laberinto.test.ts'); b.add('qa/e2e/laberinto.spec.ts')
     } else {
@@ -74,7 +75,9 @@ export function crearPlan(rutas) {
     }
     if (/^qa\/fixtures\/.*\.json$/.test(f)) {
       const nombre = f.split('/').at(-1).slice(0, -5)
-      const id = Object.keys(niveles).find(k => niveles[k].some(r => nombre === r || nombre.startsWith(r + '-')))
+      const id = Object.entries(niveles).flatMap(([id, refs]) => refs.map(ref => ({id, ref})))
+        .filter(({ref}) => nombre === ref || nombre.startsWith(ref + '-'))
+        .sort((a, b) => b.ref.length - a.ref.length)[0]?.id
       nivel(id); continue
     }
     const modulo = /^src\/(.+)\.ts$/.exec(f)?.[1]

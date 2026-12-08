@@ -39,7 +39,7 @@ export const gruposBandeja: { nombre: string; tipos: TipoColocable[] }[] = [
   { nombre: 'Objetos de mesa', tipos: ['mate', 'pava', 'posavasos', 'yerbera', 'servilletero', 'taza', 'vasito', 'estuche', 'portalibros'] },
 ]
 export type Saldo = Record<TipoColocable, number>
-export const idsNiveles = ['recta','curva','libro','taza','vuelta','bajada','subibaja','salto','recepcion','puerta','disparo','puente','espera','saltos','contrapeso','mate','a-los-saltos','ciudad-de-cajas','taza-llave','curva-laberinto','taller'] as const
+export const idsNiveles = ['recta','curva','libro','taza','vuelta','bajada','subibaja','salto','recepcion','puerta','disparo','puente','espera','saltos','contrapeso','mate','a-los-saltos','ciudad-de-cajas','correo','puente-de-doble-uso','taza-llave','curva-laberinto','turno','taller'] as const
 export type IdNivel = typeof idsNiveles[number]
 export const modelosNuevos: TipoColocable[] = ['bolsillo','atlas','cajaGrapas','cajaZapatos','cajaCubica','mate','pava','posavasos','yerbera','servilletero','libroGrande','bolsilloGrande','atlasGrande','cajaGrapasGrande','cajaZapatosGrande','cajaCubicaGrande']
 export const tipos = Object.keys(piezas) as TipoColocable[]
@@ -85,6 +85,7 @@ export interface Nivel {
   perfilFisico: string
   requiere: IdNivel | null
   varianteDe?: IdNivel
+  sufijoVariante?: string
   inventario: Saldo
   instalacion?: { dispositivos: PiezaColocada[]; conexiones: ConexionInstalada[]; secuencias?: Secuencia[] }
   fijos: ObjetoDeNivel[]

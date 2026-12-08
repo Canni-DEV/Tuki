@@ -92,7 +92,11 @@ export function controlesVolumen(p: Preferencias) {
       <span id="porcentaje-${familia}" aria-hidden="true">${valor} %</span></div>`
   }).join('')
 }
-export const nOrden = (n: Nivel) => String(campana.indexOf(n) + 1).padStart(2, '0')
+export function nOrden(n: Nivel) {
+  if (n.varianteDe && !n.sufijoVariante) return ''
+  const indice = campana.findIndex(mesa => mesa.id === (n.varianteDe ?? n.id))
+  return indice < 0 ? '' : String(indice + 1).padStart(2, '0') + (n.sufijoVariante ?? '')
+}
 export const proximo = (p: Preferencias) => campana.find(n => !p.completados.includes(n.id) && disponible(n, p))
 export const ajustes = () => iconButton('ajustes', 'Preferencias', 'ajustes')
 export const accesoHistorial = () => iconButton('historial', 'Historial de soluciones', 'historial')
@@ -116,6 +120,7 @@ export function encabezado(titulo: string, p: Preferencias) {
 }
 export function desafios(p: Preferencias, n: Nivel) {
   const base = n.varianteDe ? nivelPorId(n.varianteDe) : n
+  const orden = nOrden(n)
   const fichas = campana.map(v => {
     const libre = disponible(v, p), hecho = p.completados.includes(v.id)
     const nombre = libre ? v.nombre : 'Bloqueado'
@@ -125,12 +130,13 @@ export function desafios(p: Preferencias, n: Nivel) {
       (libre ? hecho ? ico('ok') : '' : ico('candado')) + '</button>'
   }).join('')
   const alternativas = n.varianteDe ? [base] : variantes.filter(v => v.varianteDe === n.id && disponible(v, p))
-  const variante = alternativas.map(v => button('variante-' + v.id, v.nombre, '', 'alternativa')).join('')
+  const variante = alternativas.map(v => button('variante-' + v.id,
+    (v.sufijoVariante ? nOrden(v) + ' · ' : '') + v.nombre, '', 'alternativa')).join('')
   const detalle = n.varianteDe ? '<p class="variante-detalle">Variante opcional' +
     (tipos.every(t => t === 'domino' || !n.inventario[t]) ? ' · ' + n.inventario.domino + ' dominós' : '') +
     (p.completados.includes(n.id) ? ' · Completada' : '') + '</p>' : ''
   return encabezado('Desafíos', p) + '<section class="selector"><div class="eleccion"><h2>' +
-    (n.varianteDe ? '' : nOrden(n) + ' · ') + html(n.nombre) + '</h2>' + detalle + jugar(n) + variante +
+    (orden ? orden + ' · ' : '') + html(n.nombre) + '</h2>' + detalle + jugar(n) + variante +
     button('mis-soluciones', 'Mis soluciones') +
     '</div><nav aria-label="Desafíos de campaña" class="atril">' + fichas + '</nav></section>'
 }

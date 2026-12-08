@@ -1,0 +1,461 @@
+{
+  "version": 1,
+  "revision": 1,
+  "id": "puente-de-doble-uso",
+  "nombre": "El puente de doble uso",
+  "objetivo": "Armá tu recorrido en la mesa.",
+  "perfilFisico": "dispositivos-1",
+  "requiere": "correo",
+  "inventario": {
+    "domino": 0,
+    "inicio": 0,
+    "meta": 0,
+    "vasito": 0,
+    "libro": 0,
+    "bolsillo": 0,
+    "atlas": 0,
+    "cajaGrapas": 0,
+    "cajaZapatos": 0,
+    "cajaCubica": 0,
+    "mate": 0,
+    "pava": 0,
+    "posavasos": 0,
+    "yerbera": 0,
+    "servilletero": 0,
+    "libroGrande": 0,
+    "bolsilloGrande": 0,
+    "atlasGrande": 0,
+    "cajaGrapasGrande": 0,
+    "cajaZapatosGrande": 0,
+    "cajaCubicaGrande": 0,
+    "estuche": 0,
+    "cajaUtiles": 0,
+    "cajaTe": 0,
+    "paquete": 0,
+    "cuaderno": 0,
+    "portalibros": 0,
+    "bolita": 3,
+    "rampa": 1,
+    "embudo": 1,
+    "taza": 0,
+    "canal": 0,
+    "curva90": 1,
+    "pendulo": 0,
+    "balancin": 1,
+    "taco": 0,
+    "palanca": 0,
+    "boton": 0,
+    "compuerta": 0,
+    "puerta": 0,
+    "puente": 0,
+    "lanzador": 0,
+    "retenedor": 0,
+    "placa": 0,
+    "elevador": 0
+  },
+  "camara": {
+    "objetivo": [
+      0.055,
+      0.085,
+      0.03
+    ],
+    "azimut": 158,
+    "elevacion": 40,
+    "altoVisible": 0.72
+  },
+  "empujon": {
+    "pieza": "inicio",
+    "puntoLocal": [
+      0,
+      0.04,
+      0
+    ],
+    "impulsoLocal": [
+      0,
+      0,
+      0.003
+    ]
+  },
+  "objetos": [
+    {
+      "id": "banco",
+      "tipo": "cajaZapatosGrande",
+      "posicion": [
+        0.082,
+        0,
+        0.225
+      ],
+      "giroY": 90,
+      "apoyo": "tablero"
+    },
+    {
+      "id": "torre1",
+      "tipo": "cajaCubicaGrande",
+      "posicion": [
+        0.08,
+        0.11,
+        0.235
+      ],
+      "giroY": 90,
+      "apoyo": "banco/apoyo"
+    },
+    {
+      "id": "torre2",
+      "tipo": "cajaCubicaGrande",
+      "posicion": [
+        0.08,
+        0.22999999999999998,
+        0.235
+      ],
+      "giroY": 90,
+      "apoyo": "torre1/apoyo"
+    },
+    {
+      "id": "inicio",
+      "tipo": "inicio",
+      "posicion": [
+        0.076,
+        0.35,
+        0.276
+      ],
+      "giroY": 180,
+      "apoyo": "torre2/apoyo"
+    },
+    {
+      "id": "salida",
+      "tipo": "domino",
+      "posicion": [
+        0.078,
+        0.35,
+        0.23405
+      ],
+      "giroY": 186,
+      "apoyo": "torre2/apoyo"
+    },
+    {
+      "id": "mazo",
+      "tipo": "domino",
+      "posicion": [
+        0.076,
+        0.35,
+        0.198
+      ],
+      "giroY": 180,
+      "apoyo": "torre2/apoyo"
+    },
+    {
+      "id": "orilla",
+      "tipo": "cajaTe",
+      "posicion": [
+        0.108,
+        0,
+        0
+      ],
+      "giroY": 0,
+      "apoyo": "tablero"
+    },
+    {
+      "id": "isla0",
+      "tipo": "libro",
+      "posicion": [
+        0.2855,
+        0,
+        0
+      ],
+      "giroY": 0,
+      "apoyo": "tablero"
+    },
+    {
+      "id": "isla1",
+      "tipo": "libro",
+      "posicion": [
+        0.2855,
+        0.018,
+        0
+      ],
+      "giroY": 0,
+      "apoyo": "isla0/apoyo"
+    },
+    {
+      "id": "isla2",
+      "tipo": "libro",
+      "posicion": [
+        0.2855,
+        0.036,
+        0
+      ],
+      "giroY": 0,
+      "apoyo": "isla1/apoyo"
+    },
+    {
+      "id": "isla",
+      "tipo": "libro",
+      "posicion": [
+        0.2855,
+        0.05399999999999999,
+        0
+      ],
+      "giroY": 0,
+      "apoyo": "isla2/apoyo"
+    },
+    {
+      "id": "puente",
+      "tipo": "puente",
+      "posicion": [
+        0.2235,
+        0.072,
+        0
+      ],
+      "giroY": 270,
+      "apoyo": "isla/apoyo"
+    },
+    {
+      "id": "A",
+      "tipo": "boton",
+      "posicion": [
+        0.1975,
+        0,
+        0
+      ],
+      "giroY": 0,
+      "apoyo": "tablero"
+    },
+    {
+      "id": "andamio0",
+      "tipo": "libro",
+      "posicion": [
+        -0.023,
+        0,
+        -0.0125
+      ],
+      "giroY": 0,
+      "apoyo": "tablero"
+    },
+    {
+      "id": "andamio1",
+      "tipo": "libro",
+      "posicion": [
+        -0.023,
+        0.018,
+        -0.0125
+      ],
+      "giroY": 0,
+      "apoyo": "andamio0/apoyo"
+    },
+    {
+      "id": "andamio2",
+      "tipo": "libro",
+      "posicion": [
+        -0.023,
+        0.036,
+        -0.0125
+      ],
+      "giroY": 0,
+      "apoyo": "andamio1/apoyo"
+    },
+    {
+      "id": "andamio3",
+      "tipo": "libro",
+      "posicion": [
+        -0.023,
+        0.05399999999999999,
+        -0.0125
+      ],
+      "giroY": 0,
+      "apoyo": "andamio2/apoyo"
+    },
+    {
+      "id": "andamio4",
+      "tipo": "libro",
+      "posicion": [
+        -0.023,
+        0.072,
+        -0.0125
+      ],
+      "giroY": 0,
+      "apoyo": "andamio3/apoyo"
+    },
+    {
+      "id": "andamio5",
+      "tipo": "libro",
+      "posicion": [
+        -0.023,
+        0.09,
+        -0.0125
+      ],
+      "giroY": 0,
+      "apoyo": "andamio4/apoyo"
+    },
+    {
+      "id": "elevador",
+      "tipo": "elevador",
+      "posicion": [
+        0.019,
+        0,
+        -0.098
+      ],
+      "giroY": 0,
+      "apoyo": "tablero",
+      "configuracion": {
+        "clase": "elevador",
+        "modo": "cable",
+        "lastre": 12
+      }
+    },
+    {
+      "id": "B",
+      "tipo": "palanca",
+      "posicion": [
+        0.3045,
+        0.072,
+        0
+      ],
+      "giroY": 270,
+      "apoyo": "isla/apoyo"
+    },
+    {
+      "id": "lanzador",
+      "tipo": "lanzador",
+      "posicion": [
+        -0.23,
+        0,
+        -0.24999999999999997
+      ],
+      "giroY": 90,
+      "apoyo": "tablero",
+      "configuracion": {
+        "clase": "lanzador",
+        "modo": "cable",
+        "inclinacion": 60,
+        "potencia": "media",
+        "demora": 0.5
+      }
+    },
+    {
+      "id": "estuche",
+      "tipo": "estuche",
+      "posicion": [
+        -0.112,
+        0,
+        -0.24999999999999997
+      ],
+      "giroY": 90,
+      "apoyo": "tablero"
+    },
+    {
+      "id": "C",
+      "tipo": "boton",
+      "posicion": [
+        -0.036,
+        0,
+        -0.24999999999999997
+      ],
+      "giroY": 0,
+      "apoyo": "tablero"
+    },
+    {
+      "id": "puesto",
+      "tipo": "cajaTe",
+      "posicion": [
+        0.115,
+        0,
+        -0.26
+      ],
+      "giroY": 90,
+      "apoyo": "tablero"
+    },
+    {
+      "id": "puerta",
+      "tipo": "puerta",
+      "posicion": [
+        0.1,
+        0.08,
+        -0.22499999999999998
+      ],
+      "giroY": 0,
+      "apoyo": "puesto/apoyo"
+    },
+    {
+      "id": "testigo1",
+      "tipo": "domino",
+      "posicion": [
+        0.134,
+        0.08,
+        -0.244
+      ],
+      "giroY": 180,
+      "apoyo": "puesto/apoyo"
+    },
+    {
+      "id": "testigo2",
+      "tipo": "domino",
+      "posicion": [
+        0.134,
+        0.08,
+        -0.271
+      ],
+      "giroY": 180,
+      "apoyo": "puesto/apoyo"
+    },
+    {
+      "id": "meta",
+      "tipo": "meta",
+      "posicion": [
+        0.134,
+        0.08,
+        -0.298
+      ],
+      "giroY": 180,
+      "apoyo": "puesto/apoyo"
+    }
+  ],
+  "formatoMesa": "cuadrada",
+  "motivo": "A baja el puente y activa el elevador. B dispara el lanzador. C abre la puerta de la bandera. Usá la misma rampa para caer por el hueco y después cruzarlo.",
+  "contexto": "campana",
+  "ordenFisico": "geometria",
+  "permiteCableado": false,
+  "instalacion": {
+    "conexiones": [
+      {
+        "mando": "A",
+        "receptor": "puente",
+        "guias": []
+      },
+      {
+        "mando": "A",
+        "receptor": "elevador",
+        "guias": []
+      },
+      {
+        "mando": "B",
+        "receptor": "lanzador",
+        "guias": []
+      },
+      {
+        "mando": "A",
+        "receptor": "puerta",
+        "guias": []
+      },
+      {
+        "mando": "B",
+        "receptor": "puerta",
+        "guias": []
+      },
+      {
+        "mando": "C",
+        "receptor": "puerta",
+        "guias": []
+      }
+    ],
+    "secuencias": [
+      {
+        "receptor": "puerta",
+        "mandos": [
+          "A",
+          "B",
+          "C"
+        ]
+      }
+    ]
+  }
+}

@@ -24,8 +24,8 @@ function ejecutar(a:Armado,velocidad=1) {
     return {resultado:sim.result,eventos,poses:sim.poses(),tick:sim.tick}
   }finally{sim.dispose()}
 }
-it('ordena 18 desafíos y ofrece el péndulo en las dos mesas finales',()=>{
-  expect(campana.map(n=>n.id)).toEqual(['recta','curva','libro','taza','vuelta','bajada','subibaja','salto','recepcion','puerta','disparo','puente','espera','saltos','contrapeso','mate','a-los-saltos','ciudad-de-cajas'])
+it('ordena 20 desafíos principales y ofrece el péndulo en A los saltos y Ciudad de cajas',()=>{
+  expect(campana.map(n=>n.id)).toEqual(['recta','curva','libro','taza','vuelta','bajada','subibaja','salto','recepcion','puerta','disparo','puente','espera','saltos','contrapeso','mate','a-los-saltos','ciudad-de-cajas','correo','puente-de-doble-uso'])
   for(const [i,n] of campana.entries()) {
     expect(n.requiere).toBe(i?campana[i-1].id:null)
     expect(n.inventario.pendulo).toBe(['a-los-saltos', 'ciudad-de-cajas'].includes(n.id) ? 1 : 0)
@@ -38,6 +38,9 @@ it('ordena 18 desafíos y ofrece el péndulo en las dos mesas finales',()=>{
 it.each([
   ['a-los-saltos-autor', 926],
   ['ciudad-de-cajas', 944],
+  ['correo', 728],
+  ['turno', 589],
+  ['puente-de-doble-uso', 1078],
 ] as const)('%s conserva el paso de victoria certificado por el autor', (id, paso) => {
   const resultado = ejecutar(leer(id).armado)
   expect(resultado.resultado).toBe('victoria')

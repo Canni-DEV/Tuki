@@ -37,7 +37,7 @@ export async function progresoGuardado() {
     req.onerror = () => reject(req.error)
     req.onsuccess = () => {
       const db = req.result, tx = db.transaction('perfil'), tabla = tx.objectStore('perfil')
-      const orden = ['recta','curva','libro','taza','vuelta','bajada','subibaja','salto','recepcion','puerta','disparo','puente','espera','saltos','contrapeso','mate','a-los-saltos','ciudad-de-cajas','taza-llave','curva-laberinto']
+      const orden = ['recta','curva','libro','taza','vuelta','bajada','subibaja','salto','recepcion','puerta','disparo','puente','espera','saltos','contrapeso','mate','a-los-saltos','ciudad-de-cajas','correo','puente-de-doble-uso','taza-llave','curva-laberinto','turno']
       const valores = orden.map(id => tabla.get('tuki.v1.campana.' + id))
       tx.oncomplete = () => { db.close(); resolve(orden.filter((_,i) => valores[i].result === 'true')) }
       tx.onabort = () => { db.close(); reject(tx.error) }
