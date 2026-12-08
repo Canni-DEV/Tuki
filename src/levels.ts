@@ -6,6 +6,9 @@ import saltos from './data/saltos.json'
 import contrapeso from './data/contrapeso.json'
 import aLosSaltos from './data/a-los-saltos.json'
 import ciudadDeCajas from './data/ciudad-de-cajas.json'
+import correo from './data/correo.json'
+import turno from './data/turno.json'
+import puenteDoble from './data/puente-de-doble-uso.json'
 import { configurable, configuracionValida, dispositivos } from './dispositivos'
 import recta from './data/recta.json'
 import curva from './data/curva.json'
@@ -108,8 +111,8 @@ export function validarNivel(n: Nivel): Nivel {
     fail('cámara')
   return n
 }
-export const campana = [recta, curva, libro, taza, vuelta, bajada, subibaja, salto, recepcion, puerta, disparo, puente, espera, saltos, contrapeso, mate, aLosSaltos, ciudadDeCajas].map((n) => validarNivel(n as Nivel))
-export const variantes = [llave, laberinto].map(n => validarNivel(n as Nivel))
+export const campana = [recta, curva, libro, taza, vuelta, bajada, subibaja, salto, recepcion, puerta, disparo, puente, espera, saltos, contrapeso, mate, aLosSaltos, ciudadDeCajas, correo, puenteDoble].map((n) => validarNivel(n as Nivel))
+export const variantes = [llave, laberinto, turno].map(n => validarNivel(n as Nivel))
 export const niveles = [...campana, ...variantes]
 export const nivelPorId = (id: IdNivel) => niveles.find((n) => n.id === id)!
 export function vacio(n: Nivel): Armado {

@@ -172,11 +172,11 @@ test('el atril conserva el canvas, oculta los bloqueos y acepta cambios durante 
   expect(await canvas!.evaluate(c => c === document.querySelector('#mesa'))).toBe(true)
 
   await page.evaluate(() => window.tukiPrueba.sembrar({
-    completados:['recta','curva','libro','taza','vuelta','bajada','subibaja','salto','recepcion','puerta','disparo','puente','espera','saltos','contrapeso','mate','a-los-saltos','ciudad-de-cajas'], audio:false, movimiento:'completo'
+    completados:['recta','curva','libro','taza','vuelta','bajada','subibaja','salto','recepcion','puerta','disparo','puente','espera','saltos','contrapeso','mate','a-los-saltos','ciudad-de-cajas','correo','puente-de-doble-uso'], audio:false, movimiento:'completo'
   }))
   await page.reload()
   await page.getByRole('button', {name:'Jugar',exact:true}).click()
-  await expect(page.locator('.ficha')).toHaveCount(18)
+  await expect(page.locator('.ficha')).toHaveCount(20)
   for (const id of ['curva','puente','taza']) await page.locator('[data-level='+id+']').click()
   await expect(elegida).toHaveAttribute('data-level','taza')
   await page.getByRole('button',{name:'La llave de paso',exact:true}).click()

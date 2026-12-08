@@ -1,0 +1,137 @@
+{
+  "nombre": "El puente de doble uso",
+  "armado": {
+    "nivel": "puente-de-doble-uso",
+    "revision": 1,
+    "perfilFisico": "dispositivos-1",
+    "piezas": [
+      {
+        "id": "balancin",
+        "tipo": "balancin",
+        "posicion": [
+          0.078,
+          0.11,
+          0.095
+        ],
+        "giroY": 176,
+        "apoyo": "banco/apoyo"
+      },
+      {
+        "id": "primera",
+        "tipo": "bolita",
+        "posicion": [
+          0.08092685001303429,
+          0.13016474722156332,
+          0.0531440947801437
+        ],
+        "giroY": 86,
+        "apoyo": "balancin/apoyo"
+      },
+      {
+        "id": "rampa",
+        "tipo": "rampa",
+        "posicion": [
+          0.098,
+          0.08,
+          0
+        ],
+        "giroY": 90,
+        "apoyo": "orilla/apoyo"
+      },
+      {
+        "id": "codo",
+        "tipo": "curva90",
+        "posicion": [
+          0.0205,
+          0.108,
+          -0.0235
+        ],
+        "giroY": 0,
+        "apoyo": "andamio5/apoyo"
+      },
+      {
+        "id": "segunda",
+        "tipo": "bolita",
+        "posicion": [
+          -0.002999999999999999,
+          0.0265,
+          -0.094
+        ],
+        "giroY": 0,
+        "apoyo": "elevador/apoyo"
+      },
+      {
+        "id": "tercera",
+        "tipo": "bolita",
+        "posicion": [
+          -0.23,
+          0.018,
+          -0.24999999999999997
+        ],
+        "giroY": 90,
+        "apoyo": "lanzador/apoyo"
+      },
+      {
+        "id": "embudo",
+        "tipo": "embudo",
+        "posicion": [
+          -0.036,
+          0,
+          -0.24999999999999997
+        ],
+        "giroY": 90,
+        "apoyo": "tablero"
+      }
+    ],
+    "saldo": {
+      "domino": 0,
+      "inicio": 0,
+      "meta": 0,
+      "vasito": 0,
+      "libro": 0,
+      "bolsillo": 0,
+      "atlas": 0,
+      "cajaGrapas": 0,
+      "cajaZapatos": 0,
+      "cajaCubica": 0,
+      "mate": 0,
+      "pava": 0,
+      "posavasos": 0,
+      "yerbera": 0,
+      "servilletero": 0,
+      "libroGrande": 0,
+      "bolsilloGrande": 0,
+      "atlasGrande": 0,
+      "cajaGrapasGrande": 0,
+      "cajaZapatosGrande": 0,
+      "cajaCubicaGrande": 0,
+      "estuche": 0,
+      "cajaUtiles": 0,
+      "cajaTe": 0,
+      "paquete": 0,
+      "cuaderno": 0,
+      "portalibros": 0,
+      "bolita": 0,
+      "rampa": 0,
+      "embudo": 0,
+      "taza": 0,
+      "canal": 0,
+      "curva90": 0,
+      "pendulo": 0,
+      "balancin": 0,
+      "taco": 0,
+      "palanca": 0,
+      "boton": 0,
+      "compuerta": 0,
+      "puerta": 0,
+      "puente": 0,
+      "lanzador": 0,
+      "retenedor": 0,
+      "placa": 0,
+      "elevador": 0
+    },
+    "conexiones": []
+  },
+  "esperado": "victoria",
+  "grupos": []
+}

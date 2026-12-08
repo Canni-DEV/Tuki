@@ -28,7 +28,8 @@ for (const nivel of niveles.filter(n => n.instalacion)) it(nivel.nombre + ' abre
   expect(tendidos[nivel.id as keyof typeof tendidos] ?? [], 'Regenerar con node art/bake_tendidos.mjs').toEqual(esperados)
   expect(editor.armado.piezas).toEqual([])
   for (const p of instalacion.dispositivos) {
-    expect(editor.disponibles(p.tipo)).toBe(0)
+    // El correo trae un segundo lanzador suelto además del que está cableado.
+    expect(editor.disponibles(p.tipo)).toBe(nivel.id === 'correo' && p.tipo === 'lanzador' ? 1 : 0)
     editor.seleccion = p.id
     expect(editor.retirar()).toBe(false)
     expect(editor.mover({ ...p, giroY: p.giroY + 90 })).toBe(false)
