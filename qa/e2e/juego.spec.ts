@@ -252,6 +252,7 @@ test('una partida conserva sus accesos y desbloquea la variante al completar la 
   await expect(page.locator('.ficha[aria-label$=completado]')).toHaveCount(2)
   await expect(page.getByRole('button', { name: 'Activar sonido' })).toBeVisible()
   await page.getByRole('button', { name: 'Jugar Del libro a la mesa' }).click()
+  await expect(page.getByRole('button', { name: 'Dominó · × 4', exact: true })).toBeEnabled()
   for (const [montaje, siguiente] of [['rampa', 'Siguiente'], ['taza-fichas', 'Probar la llave']]) {
     if (montaje === 'taza-fichas') {
       await page.getByRole('button', { name: 'Volver a desafíos' }).click()

@@ -1,13 +1,13 @@
 {
   "version": 1,
-  "revision": 3,
+  "revision": 4,
   "id": "libro",
   "nombre": "Del libro a la mesa",
   "objetivo": "Derribá la ficha con la bandera.",
   "perfilFisico": "dispositivos-1",
   "requiere": "curva",
   "inventario": {
-    "domino": 6,
+    "domino": 4,
     "rampa": 1,
     "bolita": 1,
     "embudo": 0,

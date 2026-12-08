@@ -2,7 +2,7 @@
   "nombre": "Descenso por rampa",
   "armado": {
     "nivel": "libro",
-    "revision": 3,
+    "revision": 4,
     "perfilFisico": "dispositivos-1",
     "piezas": [
       {
@@ -64,7 +64,7 @@
         "id": "d3",
         "tipo": "domino",
         "posicion": [
-          0.066,
+          0.075,
           0,
           -0.006
         ],
@@ -75,18 +75,7 @@
         "id": "d4",
         "tipo": "domino",
         "posicion": [
-          0.091,
-          0,
-          -0.006
-        ],
-        "giroY": 90,
-        "apoyo": "tablero"
-      },
-      {
-        "id": "d5",
-        "tipo": "domino",
-        "posicion": [
-          0.118,
+          0.11,
           0,
           -0.006
         ],
@@ -95,7 +84,7 @@
       }
     ],
     "saldo": {
-      "domino": 1,
+      "domino": 0,
       "rampa": 0,
       "bolita": 0,
       "embudo": 0,
@@ -126,9 +115,6 @@
     ],
     [
       "d4"
-    ],
-    [
-      "d5"
     ],
     [
       "meta"

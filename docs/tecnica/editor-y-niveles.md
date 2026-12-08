@@ -72,7 +72,7 @@ Al cargar, verificar versión, números finitos y saldos enteros no negativos. R
 | --- | --- | --- |
 | `recta` | 6 dominós | Extremos a 16,2 cm en una mesa libre. Disponible desde el inicio. |
 | `curva` | 8 dominós | Extremos a 21,6 cm y un vasito que se puede bordear por ambos lados. Se abre al ganar la recta. |
-| `libro` | 6 dominós, 1 bolita, 1 rampa | Inicio y cuna en el libro, meta abajo. Se abre al ganar la curva. |
+| `libro` | 4 dominós, 1 bolita, 1 rampa, 1 taco, 1 canaleta | Inicio en el libro, meta abajo. Se abre al ganar la curva. |
 | `taza` | 12 dominós, 1 bolita, 1 rampa, 1 embudo | Inicio elevado, cuna, escalones, taza, canaleta y meta en mesa. Se abre al ganar el libro. |
 | `taza-llave` | El inventario de `taza` | Reusar la disposición de la taza y agregar paleta, hoja, desvío y bandeja. Se abre al ganar la taza. La geometría debe admitir los dos órdenes de llegada. |
 

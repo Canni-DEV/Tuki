@@ -196,6 +196,15 @@ describe('rutas y fallos derivados', () => {
     expect(ejecutar(armado).resultado).toBe('victoria')
   })
 
+  it.each(['bola', 'rampa'])('el descenso de cuatro dominós se interrumpe al retirar la pieza %s', id => {
+    const editor = new Editor(nivelPorId('libro'))
+    editor.cargar(leer('rampa').armado)
+    expect(editor.disponibles('domino')).toBe(0)
+    editor.seleccion = id
+    expect(editor.retirar()).toBe(true)
+    expect(ejecutar(editor.armado).resultado).toBe('detenida')
+  })
+
   it('la rampa desalineada entrega la bola fuera de la fila y se repara girándola', () => {
     const armado = leer('rampa').armado
     const rampa = armado.piezas.find(p => p.tipo === 'rampa')!

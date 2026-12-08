@@ -76,10 +76,10 @@ describe('Edición confirmada', () => {
     const obj = libro.fijos.find((o) => o.id === s.objeto)!,
       y = (s.altura ?? 0.018) * (obj.escala?.[1] ?? 1) + obj.posicion[1]
     const z = obj.posicion[2] + 0.035
-    const p: Vec3 = [obj.posicion[0], y, z]
+    const p: Vec3 = [obj.posicion[0] + .05, y, z]
     const r = e.trazar([p, [0.18, y, z]], s.id)
     expect(r.piezas.length).toBeGreaterThan(0)
-    expect(r.piezas.length).toBeLessThan(6)
+    expect(r.piezas.length).toBeLessThan(e.disponibles('domino'))
     expect(e.agregar(r.piezas)).toBe(true)
   })
 })
