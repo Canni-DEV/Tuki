@@ -4,7 +4,7 @@ import { comprobarEnWorker } from './validacion-taller'
 import { Editor } from './editor'
 import { initPhysics } from './simulation'
 import { formatosMesa, medidasMesa, apoyosDe, limitePiezasTaller, type FormatoMesa, type Secuencia, type Conexion, perfil, piezas, tipos, type Armado, type IdNivel, type Nivel, type PiezaColocada } from './types'
-import { baseMesa } from './mesas'
+import { baseMesa, limiteNombreMesa } from './mesas'
 import { permiteTipo } from './desbloqueos'
 export { permiteTipo } from './desbloqueos'
 
@@ -45,7 +45,7 @@ function decodificarMesa(data: unknown, diferirEquilibrio: boolean): DocumentoMe
   type PiezaDeArchivo = PiezaColocada
   const m = data as Partial<Omit<DocumentoMesa, 'piezas'> & { piezas: PiezaDeArchivo[] }> | null
   if (!m || m.esquema !== 'tuki' || m.tipo !== 'mesa' || m.version !== 1 || m.perfilFisico !== perfil.id || typeof m.nombre !== 'string' ||
-    !m.nombre.trim() || m.nombre.length > 80 || !Array.isArray(m.piezas)) return invalid()
+    !m.nombre.trim() || m.nombre.length > limiteNombreMesa || !Array.isArray(m.piezas)) return invalid()
   if (m.piezas.length > limitePiezasTaller) throw new Error(`Límite de ${limitePiezasTaller} objetos`)
   const ids = new Set<string>(['mesa', 'tablero'])
   const mesa = mesaNueva(m.nombre.trim())

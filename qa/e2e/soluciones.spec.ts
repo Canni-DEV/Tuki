@@ -243,6 +243,52 @@ test('una escritura abortada conserva la victoria en sesión y reintenta la solu
   await expect.poll(estado).toEqual(['true',1])
 })
 
+test('un guardado de preferencias pendiente respeta la elección del intento recuperado', async ({ page }) => {
+  await page.addInitScript(() => window.tukiPrueba.sembrar({ audio: false, movimiento: 'reducido' }))
+  await abrirRevision(page)
+  await page.evaluate(() => window.tukiQA.cargar('recta'))
+  const armado = await page.evaluate(() => window.tukiQA.estado().armado)
+  await boton(page, 'Más acciones').click()
+  await boton(page, 'Retirar todas').click()
+  await expect.poll(() => page.evaluate(() => window.tukiQA.estado().armado.piezas.length)).toBe(0)
+  await expect(page.locator('.save-status')).toBeHidden()
+  await boton(page, 'Volver a desafíos').click()
+  await page.evaluate(async armado => {
+    await window.tukiRevision.almacen.transaccion(['borradores'], 'readwrite', tx => {
+      tx.objectStore('borradores').put({ id: 'recuperado', nivel: 'recta', revisionGuardado: 1, fecha: Date.now(), armado })
+      return () => undefined
+    })
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (...args) {
+      const req = put.apply(this, args)
+      if (this.name === 'perfil') {
+        IDBObjectStore.prototype.put = put
+        this.transaction.abort()
+      }
+      return req
+    }
+  }, armado)
+  await boton(page, 'Activar sonido').click()
+  await expect(page.locator('.save-status')).toContainText('No se pudo guardar')
+  await boton(page, 'Jugar La recta').click()
+  await page.getByRole('button', { name: /Intento recuperado/ }).click()
+  await expect(boton(page, 'Empujar')).toBeVisible()
+  expect(await page.evaluate(() => window.tukiQA.estado().armado)).toEqual(armado)
+
+  await boton(page, 'Más acciones').click()
+  await boton(page, 'Retirar todas').click()
+  await expect.poll(() => page.evaluate(() => window.tukiQA.estado().armado.piezas.length)).toBe(0)
+  await boton(page, 'Reintentar').click()
+  await expect(page.locator('.save-status')).toBeHidden()
+  const borradores = await page.evaluate(() => window.tukiRevision.almacen.transaccion(['borradores'], 'readonly', tx => {
+    const req = tx.objectStore('borradores').getAll()
+    return () => req.result
+  }))
+  expect(borradores).toHaveLength(2)
+  expect(borradores.find(b => b.id === 'recuperado')).toMatchObject({ revisionGuardado: 2, armado: { piezas: [] } })
+  expect(borradores.find(b => b.id !== 'recuperado')).toMatchObject({ revisionGuardado: 1, armado: { piezas: [] } })
+})
+
 test('dos pestañas que editan el mismo nivel conservan ambos borradores al volver', async ({ page, context }) => {
   await abrirRevision(page)
   const otra = await context.newPage()

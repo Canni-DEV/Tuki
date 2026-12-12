@@ -611,9 +611,15 @@ export class Espacio {
       this.invalidar()
     }
     if (this.sucia) {
-      if (this.renderAlternativo) this.renderAlternativo(this.scene, this.camera, t)
-      else this.renderer.render(this.scene, this.camera)
+      // Una vuelta a Default durante el dibujo puede pedir otro cuadro.
       this.sucia = false
+      try {
+        if (this.renderAlternativo) this.renderAlternativo(this.scene, this.camera, t)
+        else this.renderer.render(this.scene, this.camera)
+      } catch (error) {
+        this.invalidar()
+        throw error
+      }
     }
     // Present the exact arrival pose before retiring the departure, even if
     // the preceding animation frame was still in the middle of the trip.

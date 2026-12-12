@@ -33,6 +33,7 @@ import {
 } from './types'
 import { comprobarEnWorker } from './validacion-taller'
 import type { Creacion } from './taller'
+import { limiteNombreMesa, nombreCopiaMesa } from './mesas'
 import { permiteTipo } from './desbloqueos'
 import { piezas as catalogo } from './types'
 import { Biblioteca } from './biblioteca'
@@ -460,7 +461,8 @@ async function verBiblioteca(id = mesaElegida) {
   creacion = undefined
   fase = 'seleccion'
   try {
-    await Promise.all([biblioteca.abrir(), retos.abrir()])
+    const indice = almacen.listar()
+    await Promise.all([biblioteca.abrir(indice), retos.abrir(indice)])
   } catch (error) {
     if (solicitud === token) aviso('El guardado local no está disponible. Podés trabajar en esta sesión y exportar tus mesas.')
   }
@@ -587,12 +589,12 @@ async function duplicarMesa(id: string) {
     const entry = await biblioteca.cargar(id)
     if (solicitud !== token || faltantes(entry.mesa, preferencias.completados).length) return
     dialog.close()
-    const copia = await biblioteca.guardar({ ...entry.mesa, nombre: 'Copia de ' + entry.mesa.nombre.slice(0, 72) })
+    const copia = await biblioteca.guardar({ ...entry.mesa, nombre: nombreCopiaMesa(entry.mesa.nombre) })
     if (solicitud === token) await abrirCreacion(copia)
   } finally { copiandoMesa = false; bibliotecaCambio() }
 }
 function nombrarMesa() {
-  dialog.innerHTML = '<form><h2>Nueva mesa</h2><label>Nombre de la mesa <input required maxlength="80" id="nombre-mesa" autofocus></label><label>Formato<select id="formato-mesa">' + Object.entries(formatosMesa).map(([id,m])=>'<option value="'+id+'"'+(id==='clasica'?' selected':'')+'>'+m.nombre+'</option>').join('') + '</select></label><div class="edit-tools">' +
+  dialog.innerHTML = '<form><h2>Nueva mesa</h2><label>Nombre de la mesa <input required maxlength="' + limiteNombreMesa + '" id="nombre-mesa" autofocus></label><label>Formato<select id="formato-mesa">' + Object.entries(formatosMesa).map(([id,m])=>'<option value="'+id+'"'+(id==='clasica'?' selected':'')+'>'+m.nombre+'</option>').join('') + '</select></label><div class="edit-tools">' +
     button('cerrar', 'Cancelar') + '<button type="submit" class="primary">Crear mesa</button></div></form>'
   const form = dialog.querySelector('form')!
   const crear = form.querySelector<HTMLButtonElement>('button[type=submit]')!
@@ -674,7 +676,9 @@ async function entrarEnPartida(n: Nivel, interno: boolean) {
     const elegido = opciones.length > 1 ? await elegirBorrador(opciones, n) : opciones[0]
     if (local !== token) return
     const actual = activo && sesionesCampana.get(activo)
-    if (!activo || elegido && (elegido.id !== actual?.id || elegido.revisionGuardado !== actual.revision) && !guardados.pendiente) {
+    const cambiosLocales = actual && guardados.tienePendiente(actual)
+    const otroBorrador = elegido && (elegido.id !== actual?.id || elegido.revisionGuardado !== actual.revision)
+    if (!activo || otroBorrador && !cambiosLocales) {
       activo = new Editor(n)
       let id = elegido?.id ?? idBorrador(n), revision = elegido?.revisionGuardado ?? 0
       if (elegido) {

@@ -17,8 +17,8 @@ export class BibliotecaDesafios {
   readonly entradas = new Map<string, DesafioGuardado>()
   readonly completados = new Set<string>()
   private referencias = new WeakMap<object, { registro: Registro<Contenido>; revisionIntento: number }>()
-  async abrir() {
-    const [indice, victorias] = await Promise.all([almacen.listar(), almacen.victorias()])
+  async abrir(lectura = almacen.listar()) {
+    const [indice, victorias] = await Promise.all([lectura, almacen.victorias()])
     this.listado.clear()
     for (const r of indice) if (r.clase === 'desafio') this.listado.set(r.id, r)
     this.completados.clear(); for (const key of victorias) this.completados.add(key)

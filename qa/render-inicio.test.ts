@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { anticiparModelo, loadModel } from '../src/modelos'
 import { Espacio } from '../src/espacio'
+import { ControlVisual } from '../src/render/control'
 import * as animacionPortada from '../src/portada'
 import { pieceAsset, tipos } from '../src/types'
 import { readFileSync } from 'node:fs'
@@ -42,6 +43,26 @@ function presentation() {
   }) as Espacio
   return { space, fila, pose: () => fila.map(p => [...p.position.toArray(), ...p.quaternion.toArray()]) }
 }
+
+it('redibuja una mesa quieta una sola vez en Default si Calidad falla durante el dibujo', () => {
+  vi.stubGlobal('devicePixelRatio', 1)
+  const { space } = presentation()
+  const camera = new THREE.OrthographicCamera()
+  Object.assign(space, { actual: { id: 'recta' }, scene: new THREE.Scene(), ortografica: camera })
+  const control = new ControlVisual(space, vi.fn(), vi.fn())
+  const session = { update: vi.fn(), render: () => { throw new Error('Falló el dibujo') }, dispose: vi.fn() }
+  Object.assign(control, { session })
+  space.renderAlternativo = () => control['draw']()
+
+  space.render(100)
+  expect(control.state.message).toContain('Falló el dibujo')
+  expect(session.dispose).toHaveBeenCalledTimes(1)
+  expect(space.renderer.render).not.toHaveBeenCalled()
+  space.render(116)
+  expect(space.renderer.render).toHaveBeenCalledWith(space.scene, camera)
+  space.render(132)
+  expect(space.renderer.render).toHaveBeenCalledTimes(1)
+})
 
 describe('tiempo de presentación durante la preparación visual', () => {
   it('abre la precarga una sola vez al terminar la entrada', () => {

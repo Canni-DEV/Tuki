@@ -1,4 +1,5 @@
 import { trayectoriaLanzador } from './trayectoria'
+import { configurable } from './dispositivos'
 import type { EstadoDispositivo } from './dispositivos-simulacion'
 import * as THREE from 'three'
 import { loadModel, instance, tableFrame } from './modelos'
@@ -18,6 +19,16 @@ import { esMesaLibre, puedeCablear, objetosInstalados, pieceAsset, esMando, esRe
 import type { Nivel, PiezaColocada, TipoColocable, Vec3 } from './types'
 
 type Poses = Map<string, { p: Vec3, q: [number, number, number, number] }>
+interface IndicadorDispositivo {
+  root: THREE.Group
+  altura: number
+  fase: EstadoDispositivo['fase']
+  resorte?: THREE.Object3D
+  sello?: THREE.Sprite
+}
+const simbolosDispositivo: Record<EstadoDispositivo['fase'], string> = {
+  vacio: '', cargando: '…', cargado: '●', demora: '◷', expulsion: '↑', descargado: '✓', moviendo: '↑', bloqueado: '×',
+}
 type Surface = ReturnType<typeof surfaceRect> & Nivel['superficies'][number]
 const deg = THREE.MathUtils.degToRad
 const vertical = new THREE.Vector3(0, 1, 0)
@@ -124,6 +135,7 @@ export class Mesa {
   private readonly fixed = new Map<string, THREE.Group>()
   private readonly sellos = new Map<Nivel['fijos'][number], THREE.Sprite>()
   private readonly placed = new Map<string, THREE.Group>()
+  private readonly indicadores = new Map<string, IndicadorDispositivo>()
   private marcaCompuerta?: THREE.Sprite
   marcarCompuerta(id?: string, texto?: string) {
     if (this.marcaCompuerta) {
@@ -274,6 +286,7 @@ export class Mesa {
       this.grupo.add(root)
       this.fixed.set(item.id, root)
     }
+    for (const pieza of objetosInstalados(this.nivel)) this.registrarIndicador(pieza, this.fixed.get(pieza.id)!)
     if (new URLSearchParams(location.search).has('colisionadores')) {
       this.colliderOverlay = (await import('./scene-debug')).mostrarColisionadores
       if (this.retired) return
@@ -686,21 +699,20 @@ export class Mesa {
       this.surfaces = support.superficies.map(s => ({ ...s, ...surfaceRect(support, s.id) }))
       this.lastPieces = piezas
       this.medirContenido(piezas)
+      const ids = new Set(piezas.map(piece => piece.id))
+      for (const [id, mesh] of this.placed) if (!ids.has(id)) {
+        this.retirarPieza(id, mesh)
+        this.pickables.delete(id)
+      }
     }
     for (const sello of this.sellos.values()) sello.visible = !poses
-    const ids = new Set(piezas.map(piece => piece.id))
-    for (const [id, mesh] of this.placed) {
-      if (ids.has(id)) continue
-      disposeOwned(mesh)
-      this.grupo.remove(mesh); this.placed.delete(id); this.pickables.delete(id)
-    }
-    const previews = new Set(previas.map(piece => piece.id))
+    const previews = previas.length ? new Set(previas.map(piece => piece.id)) : undefined
     for (const piece of piezas) {
       let root = this.placed.get(piece.id)
       const asset = pieceAsset(piece.tipo,piece.configuracion)
-      if (root && root.userData.activo !== asset) { disposeOwned(root); this.grupo.remove(root); this.placed.delete(piece.id); root=undefined }
+      if (root && root.userData.activo !== asset) { this.retirarPieza(piece.id, root); root = undefined }
       if (!root) {
-        root = instance(this.loaded.get(pieceAsset(piece.tipo, piece.configuracion))!, piece.id)
+        root = instance(this.loaded.get(asset)!, piece.id)
         if (piece.tipo === 'meta') this.prepararCanto(root)
         if (piece.tipo === 'inicio' || piece.tipo === 'meta') {
           const label = crearSello(piece.tipo)
@@ -709,14 +721,14 @@ export class Mesa {
         }
         root.userData.activo=asset
         this.grupo.add(root); this.placed.set(piece.id, root)
+        this.registrarIndicador(piece, root)
         this.pickables.set(piece.id, this.collectMeshes(root))
-        if (this.colliderOverlay) root.add(this.colliderOverlay(pieceAsset(piece.tipo, piece.configuracion)))
+        if (this.colliderOverlay) root.add(this.colliderOverlay(asset))
       }
-      root.visible = !previews.has(piece.id)
+      root.visible = !previews?.has(piece.id)
       this.setPose(root, piece, poses?.get(piece.id))
-      this.posePartes(root, pieceAsset(piece.tipo, piece.configuracion), piece.id, poses)
-      const label = root.getObjectByName('extremo')
-      if (label) label.visible = !poses
+      this.posePartes(root, asset, piece.id, poses)
+      if (piece.tipo === 'inicio' || piece.tipo === 'meta') root.getObjectByName('extremo')!.visible = !poses
     }
     for (const item of this.objetos) {
       const root = this.fixed.get(item.id)
@@ -734,26 +746,50 @@ export class Mesa {
       this.curvaTiro.computeLineDistances()
     }
     this.claveTiro=clave
-    if (!poses) this.mostrarEstadosDispositivos(new Map())
+    if (!poses) this.mostrarEstadosDispositivos()
     this.showSelection(selection, fixed)
     this.mostrarContactos(piezas,poses ? undefined : previas[0] ?? selection,previas)
     this.showPreviews(poses ? [] : previas, error)
     this.grupo.updateMatrixWorld(true)
   }
 
-  mostrarEstadosDispositivos(estados: Map<string,EstadoDispositivo>) {
-    const letras: Record<string,string> = {vacio:'',cargando:'…',cargado:'●',demora:'◷',expulsion:'↑',descargado:'✓',moviendo:'↑',bloqueado:'×'}
-    for (const [id,root] of [...this.placed,...this.fixed]) {
-      const estado=estados.get(id), texto=estado ? letras[estado.fase] : ''
-      const resorte=root.getObjectByName('resorte')
-      if(resorte && root.getObjectByName('pin'))
-        resorte.scale.y=estado && ['expulsion','descargado','bloqueado'].includes(estado.fase) ? .017 : .009
-      if (root.userData.estado === texto) continue
-      root.userData.estado=texto
-      const previo=root.getObjectByName('estado-dispositivo') as THREE.Sprite|undefined
-      if (previo) {previo.material.map?.dispose();previo.material.dispose();root.remove(previo)}
+  private retirarPieza(id: string, root: THREE.Group) {
+    disposeOwned(root)
+    this.grupo.remove(root)
+    this.placed.delete(id)
+    this.indicadores.delete(id)
+  }
+
+  private registrarIndicador(pieza: PiezaColocada, root: THREE.Group) {
+    if (!configurable(pieza.tipo)) return
+    this.indicadores.set(pieza.id, {
+      root, fase: 'vacio', altura: pieza.tipo === 'elevador' ? .195 : .075,
+      // El resorte de la placa sigue su cabezal en posePartes.
+      resorte: pieza.tipo === 'lanzador' ? root.getObjectByName('resorte') : undefined,
+    })
+  }
+
+  mostrarEstadosDispositivos(estados?: ReadonlyMap<string, EstadoDispositivo>) {
+    for (const [id, indicador] of this.indicadores) {
+      const fase = estados?.get(id)?.fase ?? 'vacio'
+      if (indicador.fase === fase) continue
+      indicador.fase = fase
+      const { root, resorte, sello: previo } = indicador
+      if (resorte) resorte.scale.y = fase === 'expulsion' || fase === 'descargado' || fase === 'bloqueado' ? .017 : .009
+      if (previo) {
+        previo.material.map?.dispose()
+        previo.material.dispose()
+        root.remove(previo)
+        indicador.sello = undefined
+      }
+      const texto = simbolosDispositivo[fase]
       if (texto) {
-        const sello=crearSello('mando',texto);sello.name='estado-dispositivo';sello.position.set(0,root.getObjectByName('platform') ? .195 : .075,0);sello.scale.setScalar(.020);root.add(sello)
+        const sello = crearSello('mando', texto)
+        sello.name = 'estado-dispositivo'
+        sello.position.set(0, indicador.altura, 0)
+        sello.scale.setScalar(.020)
+        root.add(sello)
+        indicador.sello = sello
       }
     }
   }
@@ -1001,6 +1037,7 @@ export class Mesa {
     this.previews.clear()
     this.previewTemplates.forEach(disposeGeometry)
     disposeOwned(this.grupo)
+    this.indicadores.clear()
     Object.values(this.materials).forEach(material => material.dispose())
     this.coverMaterials.forEach(material => material.dispose())
     for (const sello of this.sellos.values()) {

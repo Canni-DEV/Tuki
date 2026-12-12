@@ -24,12 +24,16 @@ it('dos victorias y dos favoritos de pestañas antiguas se conservan independien
 it('una escritura fallida queda pendiente y exportable hasta confirmarse', async () => {
   let fallar = true, exportadas = 0, guardadas = 0
   const cola = new Guardados(() => {})
-  cola.agregar({}, async () => { if (fallar) throw new Error('Sin espacio'); guardadas++ }, () => exportadas++)
+  const sesion = {}, otra = {}
+  cola.agregar(sesion, async () => { if (fallar) throw new Error('Sin espacio'); guardadas++ }, () => exportadas++)
   await expect(cola.esperar()).rejects.toThrow('Sin espacio')
   expect(cola.pendiente).toBe(true)
+  expect(cola.tienePendiente(sesion)).toBe(true)
+  expect(cola.tienePendiente(otra)).toBe(false)
   cola.exportar(); expect(exportadas).toBe(1)
   fallar = false; cola.reintentar(); await cola.esperar()
   expect(guardadas).toBe(1); expect(cola.pendiente).toBe(false)
+  expect(cola.tienePendiente(sesion)).toBe(false)
 })
 it('serializa la escritura en curso y conserva el último cambio recibido mientras guarda', async () => {
   let terminar!: () => void

@@ -1,6 +1,7 @@
 import { piezaInventario, cerrarInventario } from './inventario'
 import { abrirRevision, expect, test, type Page } from './entorno'
 import type { Armado, Vec3 } from '../../src/types'
+import type { Scene } from 'three'
 
 type Diagnostico={velocidad:number;fase:string;resultado:string|null;eventos:{tipo:string;a:string;b:string;paso:number}[];armado:{piezas:{id:string;tipo:string;posicion:number[];configuracion?:unknown}[]};historia:number;error:string|null}
 type QA={avanzarHastaResultado():Promise<void>;cargar(n:string):Promise<void>;editar():void;empujar():void;velocidad(n:number):void;estado():Diagnostico;proyectar(p:number[]):{x:number;y:number}}
@@ -13,6 +14,53 @@ async function completar(page:Page,velocidad=1) {
     return qa.estado()
   }, velocidad)
 }
+for (const montaje of ['dispositivos200', 'disparo']) {
+  test(montaje + ' actualiza solo los mecanismos y restablece sus indicadores al editar', async ({ page }) => {
+    await page.addInitScript(() => {
+      window.tukiPrueba.sembrar({ completados: ['recta','libro','salto','espera','saltos','contrapeso','puerta'], audio: false, movimiento: 'reducido' })
+      const hook = new EventTarget()
+      const escenas: Scene[] = []
+      hook.addEventListener('observe', event => {
+        const escena = (event as CustomEvent).detail as Scene
+        if (escena.isScene) escenas.push(escena)
+      })
+      Object.assign(window, { __THREE_DEVTOOLS__: hook, escenasDispositivos: escenas })
+    })
+    await abrirRevision(page)
+    const datos = await page.evaluate(async montaje => {
+      const qa = window.tukiQA as unknown as QA
+      await qa.cargar(montaje)
+      const { escenasDispositivos } = window as unknown as { escenasDispositivos: Scene[] }
+      const mesa = escenasDispositivos.flatMap(s => s.children).find(o => o.userData.estacion && o.getObjectByName('pin'))!
+      const lanzador = mesa.getObjectByName('pin')!.parent!
+      const resorte = lanzador.getObjectByName('resorte')!
+      const fichas = mesa.children.filter(o => o.userData.activo === 'domino')
+      let busquedas = 0
+      for (const ficha of fichas) {
+        const buscar = ficha.getObjectByName.bind(ficha)
+        ficha.getObjectByName = nombre => {
+          if (nombre === 'resorte') busquedas++
+          return buscar(nombre)
+        }
+      }
+      const indicadores = () => mesa.getObjectsByProperty('name', 'estado-dispositivo').map(o => o.position.y).sort()
+      qa.empujar()
+      await qa.avanzarHastaResultado()
+      const final = { indicadores: indicadores(), longitud: resorte.scale.y, resultado: qa.estado().resultado }
+      qa.editar()
+      return { fichas: fichas.length, busquedas, final, alEditar: { indicadores: indicadores(), longitud: resorte.scale.y } }
+    }, montaje)
+    if (montaje === 'dispositivos200') {
+      expect(datos.fichas).toBe(193)
+      expect(datos.final).toEqual({ indicadores: [.075, .075, .075, .195], longitud: .017, resultado: 'detenida' })
+    } else {
+      expect(datos.final).toEqual({ indicadores: [.075], longitud: .017, resultado: 'victoria' })
+    }
+    expect(datos.alEditar).toEqual({ indicadores: [], longitud: .009 })
+    expect(datos.busquedas).toBe(0)
+  })
+}
+
 for(const nombre of ['salto','recepcion','disparo','espera','saltos','contrapeso']) {
   test(nombre+': ocho repeticiones, dos lentas, alternativa y fallo',async({page},info)=>{
     test.setTimeout(300_000)
