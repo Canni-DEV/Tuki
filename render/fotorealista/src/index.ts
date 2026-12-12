@@ -506,7 +506,7 @@ export async function create(options: OpcionesVisuales): Promise<SesionVisual> {
   }
   return {
     update,
-    async calentarDestino(frame) {
+    async calentarDestino(frame, vigente) {
       previewObjects.clear(); previewGeometries.clear(); previewMaterials.clear()
       update(frame)
       for (const d of frame.objects) if (d.piece === 'preview') {
@@ -531,7 +531,8 @@ export async function create(options: OpcionesVisuales): Promise<SesionVisual> {
         try { dibujar(warmTarget) }
         finally { for (const mesh of pendientes) mesh.visible = true }
         await new Promise(requestAnimationFrame)
-        if (disposed || version !== frameVersion) return
+        // La navegación puede cambiar antes de que llegue el siguiente cuadro de la escena.
+        if (disposed || version !== frameVersion || (vigente && !vigente())) return
       }
       dibujar(warmTarget)
       for (const mesh of nuevas) mallasPreparadas.add(mesh)

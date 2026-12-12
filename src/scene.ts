@@ -185,6 +185,10 @@ export class Mesa {
   private get canvas() { return this.espacio.canvas }
   private get height() { return this.espacio.height }
   private get viewHeight() { return this.espacio.vista.alto }
+  private invalidar() {
+    // Preparar o retirar una mesa fuera de la escena no cambia la imagen visible.
+    if (this.grupo.parent) this.espacio.invalidar()
+  }
   private readonly conflicto = new THREE.BoxHelper(new THREE.Object3D(), 0xb34832)
   private circuitos = new THREE.Group()
   private terminales = new THREE.Group()
@@ -195,7 +199,7 @@ export class Mesa {
   private previewCable = ''
   private superficiesCable?: SuperficiesCable
   private rutas = new Map<string, RutaCable>()
-  mostrarCables(visible: boolean) { this.circuitos.visible = visible; this.espacio.invalidar() }
+  mostrarCables(visible: boolean) { this.circuitos.visible = visible; this.invalidar() }
   recorridosCable() { return Array.from(this.rutas.values(), r => r.reposo.map(t => t.map(p => p.toArray()))) }
   private hilo = new THREE.MeshStandardMaterial({ color: 0x3c5055, roughness: .82 })
   private borne = new THREE.MeshStandardMaterial({ color: 0xd29b49, metalness: .48, roughness: .34 })
@@ -229,7 +233,7 @@ export class Mesa {
         this.marcaCompuerta = sello
       }
     }
-    this.espacio.invalidar()
+    this.invalidar()
   }
   private cantoMeta?: THREE.MeshStandardMaterial
   private readonly recorridoLuz = { value: -1 }
@@ -293,7 +297,7 @@ export class Mesa {
     this.bordeContacto.color.setHex(oscuro ? 0x95d1ac : 0x197156)
     this.hilo.color.setHex(oscuro ? 0x70877e : 0x3c5055)
     this.conflicto.material.color.setHex(oscuro ? 0xf2a078 : 0xb34832)
-    this.espacio.invalidar()
+    this.invalidar()
   }
 
   async preparar(piezas: PiezaColocada[], edicion: boolean, vigente: () => boolean) {
@@ -372,7 +376,7 @@ export class Mesa {
       for (const item of this.objetos) this.fixed.get(item.id)!.root.add(this.colliderOverlay(item.activo))
     }
     this.grupo.updateMatrixWorld(true)
-    this.espacio.invalidar()
+    this.invalidar()
   }
 
   private prepararCanto(meta: THREE.Group) {
@@ -435,7 +439,7 @@ export class Mesa {
       }
       this.suspiro?.actualizar(transcurrido, this.height * this.renderer.getPixelRatio())
     }
-    this.espacio.invalidar()
+    this.invalidar()
   }
 
   reflejoVisible(visible: boolean, t: number) {
@@ -455,7 +459,7 @@ export class Mesa {
     this.suspiro = undefined
     this.recorridoLuz.value = -1
     this.fuerzaLuz.value = 1
-    this.espacio.invalidar()
+    this.invalidar()
   }
 
   private collectMeshes(root: THREE.Object3D) {
@@ -839,7 +843,7 @@ export class Mesa {
   dibujar(piezas: PiezaColocada[], seleccion: string | null, previas: PiezaColocada[], error: string | null,
     poses?: Poses, cables: Conexion[] = [], matrices: ActualizacionMatrices = 'inmediata') {
     if (this.retired || !this.fixed.size) return
-    this.espacio.invalidar()
+    this.invalidar()
     const cambio = this.lastPieces !== piezas
     if (cambio) this.sincronizarPiezas(piezas)
     // Una previa solo cambia la visibilidad. Al volver de la simulación hay que
@@ -943,7 +947,7 @@ export class Mesa {
     if (!objeto) return
     this.conflicto.setFromObject(objeto)
     this.conflicto.visible = true
-    this.espacio.invalidar()
+    this.invalidar()
     this.avisoInestable = setTimeout(() => this.limpiarInestable(), 4000)
   }
   limpiarInestable() {
@@ -951,7 +955,7 @@ export class Mesa {
     clearTimeout(this.avisoInestable)
     this.avisoInestable = undefined
     this.conflicto.visible = false
-    this.espacio.invalidar()
+    this.invalidar()
   }
 
   private setPose(root: THREE.Object3D, rest: Pose, simulated?: { p: Vec3, q: [number, number, number, number] }) {

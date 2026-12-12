@@ -55,7 +55,7 @@ export interface OpcionesVisuales {
 }
 export interface SesionVisual {
   update(frame: CuadroVisual): void
-  calentarDestino(frame: CuadroVisual): Promise<void>
+  calentarDestino(frame: CuadroVisual, vigente?: () => boolean): Promise<void>
   compile(): Promise<void>
   render(): void
   setProbe(active: boolean): void
