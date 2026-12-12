@@ -1,5 +1,6 @@
 import { abrirRevision, expect, type Page } from './entorno'
 import { test } from './reloj-partida'
+import recta from '../fixtures/recta.json' with { type: 'json' }
 
 const boton = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 async function ganar(page: Page) {
@@ -8,6 +9,158 @@ async function ganar(page: Page) {
   await page.evaluate(() => (window.tukiQA as unknown as { avanzarHastaResultado(): Promise<void> }).avanzarHastaResultado())
   await expect(page.getByRole('heading', { name: 'Completaste La recta' })).toBeVisible()
 }
+
+async function contarLecturas(page: Page) {
+  const contador = await page.evaluateHandle(() => {
+    const { almacen } = window.tukiRevision
+    const transaccion = almacen.transaccion.bind(almacen)
+    let lecturas = 0
+    almacen.transaccion = (tablas, modo, operar) => {
+      if (modo === 'readonly' && tablas.length === 1 && tablas[0] === 'soluciones') lecturas++
+      return transaccion(tablas, modo, operar)
+    }
+    return () => lecturas
+  })
+  return () => contador.evaluate(leer => leer())
+}
+
+test('el historial agrupa avisos y lee una sola vez al renombrar o borrar sin perder la posición', async ({ page }) => {
+  await abrirRevision(page)
+  await page.evaluate(armado => window.tukiRevision.almacen.transaccion(['soluciones'], 'readwrite', tx => {
+    const tabla = tx.objectStore('soluciones')
+    for (let i = 0; i < 100; i++) tabla.add({
+      id: 's' + i, nombre: 'Recta ' + i, desafio: 'La recta', origen: 'campana/recta',
+      escenario: 'campana/recta/1', fecha: Date.now() - i * 1000, armado,
+    })
+    return () => undefined
+  }), recta.armado)
+  const lecturas = await contarLecturas(page)
+  await boton(page, 'Historial de soluciones').click()
+  const lista = page.locator('.soluciones-lista')
+  await expect(lista.locator('article')).toHaveCount(100)
+  const fila = lista.locator('[data-id="s60"]')
+  const opciones = fila.getByRole('button', { name: /Más opciones/ })
+  await opciones.click()
+  const posicion = () => lista.evaluate(el => el.scrollTop)
+  const antes = await posicion()
+  expect(antes).toBeGreaterThan(0)
+  expect(await lecturas()).toBe(1)
+  await page.evaluate(async () => {
+    const { almacen } = window.tukiRevision
+    await almacen.transaccion(['soluciones'], 'readwrite', tx => {
+      tx.objectStore('soluciones').delete('s99')
+      return () => undefined
+    })
+    for (let i = 0; i < 3; i++) almacen.avisar()
+  })
+  await expect(lista.locator('article')).toHaveCount(100)
+  await expect(opciones).toHaveAttribute('aria-expanded', 'true')
+  expect(await lecturas()).toBe(1)
+  await opciones.click()
+  await expect(lista.locator('article')).toHaveCount(99)
+  await expect(opciones).toBeFocused()
+  expect(await posicion()).toBe(antes)
+  expect(await lecturas()).toBe(2)
+
+  await opciones.click()
+  await fila.getByRole('button', { name: 'Renombrar' }).click()
+  await fila.getByLabel('Nombre de la solución').fill('Recta propia')
+  await fila.getByRole('button', { name: 'Guardar' }).click()
+  await expect(fila.getByRole('heading')).toHaveText('Recta propia')
+  await expect(opciones).toBeFocused()
+  expect(await posicion()).toBe(antes)
+  expect(await lecturas()).toBe(3)
+
+  await opciones.click()
+  await fila.getByRole('button', { name: 'Borrar', exact: true }).click()
+  await fila.getByRole('button', { name: 'Confirmar borrado' }).click()
+  await expect(fila).toHaveCount(0)
+  await expect(lista.locator('.solucion-revisar').first()).toBeFocused()
+  expect(await posicion()).toBe(antes)
+  expect(await lecturas()).toBe(4)
+})
+
+test('el visor aplaza los cambios de otra pestaña hasta volver al historial', async ({ page, context }) => {
+  await abrirRevision(page)
+  await page.evaluate(() => window.tukiQA.cargar('recta'))
+  await ganar(page)
+  await expect(page.locator('.save-status')).toBeHidden()
+  const lecturas = await contarLecturas(page)
+  await boton(page, 'Historial de soluciones').click()
+  const fila = page.locator('.soluciones-lista article')
+  const id = await fila.getAttribute('data-id')
+  await fila.getByRole('button', { name: 'Revisar' }).click()
+  await expect(page.frameLocator('iframe').getByRole('button', { name: 'Empujar' })).toBeEnabled()
+  const otra = await context.newPage()
+  try {
+    await abrirRevision(otra)
+    const aviso = await page.evaluateHandle(() => ({
+      recibido: new Promise<void>(resolve => window.tukiRevision.almacen.addEventListener('cambio', () => resolve(), { once: true })),
+    }))
+    await otra.evaluate(async id => {
+      const { almacen } = window.tukiRevision
+      await almacen.transaccion(['soluciones'], 'readwrite', tx => {
+        const tabla = tx.objectStore('soluciones'), registro = tabla.get(id)
+        registro.onsuccess = () => tabla.put({ ...registro.result, nombre: 'Desde otra pestaña' })
+        return () => undefined
+      })
+      almacen.avisar()
+    }, id!)
+    await aviso.evaluate(a => a.recibido)
+    expect(await lecturas()).toBe(1)
+  } finally { await otra.close() }
+  await page.bringToFront()
+  await boton(page, 'Volver').click()
+  await expect(fila.getByRole('heading')).toHaveText('Desde otra pestaña')
+  await expect(fila.getByRole('button', { name: 'Revisar' })).toBeFocused()
+  expect(await lecturas()).toBe(2)
+})
+
+test('el historial se recupera de una lectura abortada y descarta resultados que ya cambiaron', async ({ page }) => {
+  await abrirRevision(page)
+  const lecturas = await contarLecturas(page)
+  await page.evaluate(() => {
+    const leer = IDBObjectStore.prototype.getAll
+    IDBObjectStore.prototype.getAll = function (...args) {
+      const req = leer.apply(this, args)
+      if (this.name === 'soluciones') {
+        IDBObjectStore.prototype.getAll = leer
+        this.transaction.abort()
+      }
+      return req
+    }
+  })
+  await boton(page, 'Historial de soluciones').click()
+  const estado = page.locator('dialog.historial [role=status]')
+  await expect(estado).toHaveText('No se pudo leer el historial.')
+  const mensajes = await estado.evaluateHandle((el, armado) => {
+    const vistos: string[] = []
+    new MutationObserver(() => vistos.push(el.textContent ?? '')).observe(el, { childList: true })
+    const { almacen } = window.tukiRevision
+    const transaccion = almacen.transaccion.bind(almacen)
+    // Entre la lectura de una lista vacía y su presentación entra otra solución.
+    almacen.transaccion = (tablas, modo, operar) => {
+      const resultado = transaccion(tablas, modo, operar)
+      if (modo !== 'readonly' || !tablas.includes('soluciones')) return resultado
+      almacen.transaccion = transaccion
+      return resultado.then(async anterior => {
+        await transaccion(['soluciones'], 'readwrite', tx => {
+          tx.objectStore('soluciones').add({ id: 'nueva', origen: 'campana/recta', escenario: 'campana/recta/1',
+            nombre: 'Reciente', desafio: 'La recta', fecha: Date.now(), armado })
+          return () => undefined
+        })
+        for (let i = 0; i < 3; i++) almacen.avisar()
+        return anterior
+      })
+    }
+    almacen.avisar()
+    return vistos
+  }, recta.armado)
+  await expect(page.locator('.soluciones-lista h3')).toHaveText('Reciente')
+  await expect(estado).toBeEmpty()
+  expect(await mensajes.jsonValue()).not.toContain('Todavía no hay soluciones guardadas.')
+  expect(await lecturas()).toBe(3)
+})
 
 test('migra el perfil actual una vez y conserva únicamente las preferencias de arranque en localStorage', async ({page}) => {
   await page.addInitScript(() => {
