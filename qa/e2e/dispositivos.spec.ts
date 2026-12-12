@@ -43,12 +43,20 @@ for (const montaje of ['dispositivos200', 'disparo']) {
           return buscar(nombre)
         }
       }
+      // Contar solo después del montaje, tanto en el Taller como en una instalación fija.
+      const mecanismos = mesa.children.filter(o => o.children.some(p => ['paddle', 'pin', 'stop', 'head', 'platform'].includes(p.name)))
+      let busquedasPartes = 0
+      for (const root of mecanismos) {
+        const buscar = root.getObjectByName.bind(root)
+        root.getObjectByName = nombre => { busquedasPartes++; return buscar(nombre) }
+      }
       const indicadores = () => mesa.getObjectsByProperty('name', 'estado-dispositivo').map(o => o.position.y).sort()
       qa.empujar()
       await qa.avanzarHastaResultado()
       const final = { indicadores: indicadores(), longitud: resorte.scale.y, resultado: qa.estado().resultado }
       qa.editar()
-      return { fichas: fichas.length, busquedas, final, alEditar: { indicadores: indicadores(), longitud: resorte.scale.y } }
+      return { fichas: fichas.length, busquedas, mecanismos: mecanismos.length, busquedasPartes, final,
+        alEditar: { indicadores: indicadores(), longitud: resorte.scale.y } }
     }, montaje)
     if (montaje === 'dispositivos200') {
       expect(datos.fichas).toBe(193)
@@ -58,6 +66,8 @@ for (const montaje of ['dispositivos200', 'disparo']) {
     }
     expect(datos.alEditar).toEqual({ indicadores: [], longitud: .009 })
     expect(datos.busquedas).toBe(0)
+    expect(datos.mecanismos).toBeGreaterThan(0)
+    expect(datos.busquedasPartes).toBe(0)
   })
 }
 

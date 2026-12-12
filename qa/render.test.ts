@@ -4,8 +4,87 @@ import { PresentacionRender } from '../src/render/presentacion'
 import { habilitable,resumir } from '../src/render/metricas'
 import { leer,guardar,sincronizar } from '../src/progreso'
 import { segmentosBucle } from '../render/fotorealista/src/lineas'
+import { Mesa } from '../src/scene'
+import type { Espacio } from '../src/espacio'
+import { baseMesa } from '../src/mesas'
+import { assemblies } from '../src/shapes'
+import type { PiezaColocada } from '../src/types'
 
 afterEach(()=>vi.unstubAllGlobals())
+
+it('anima las partes fijas y editables, restituye el reposo y renueva las referencias al cambiar de modelo', async () => {
+  vi.stubGlobal('location', { search: '' })
+  const nivel = baseMesa('Mecanismos')
+  nivel.fijos.push(
+    { id: 'puente', activo: 'drawbridge', rol: 'mecanismo', apoyo: 'tablero', posicion: [0, 0, .1], giroY: 0 },
+    { id: 'compuerta', activo: 'shutter', rol: 'mecanismo', apoyo: 'tablero', posicion: [0, 0, -.1], giroY: 0 },
+  )
+  const mesa = new Mesa({ oscuro: false, invalidar() {}, actualizarLuz() {}, height: 600, vista: { alto: .4 },
+    camera: new THREE.OrthographicCamera() } as unknown as Espacio, nivel)
+  // Los nodos de Three.js se comportan igual sin cargar las mallas GLB ni crear un contexto WebGL.
+  function modelo(activo: string, ...herrajes: string[]) {
+    const root = new THREE.Group()
+    for (const nombre of [...(assemblies[activo] ?? []).map(p => p.key), ...herrajes]) {
+      const hijo = new THREE.Group()
+      hijo.name = nombre
+      root.add(hijo)
+    }
+    mesa['loaded'].set(activo, root)
+  }
+  modelo('table')
+  modelo('drawbridge', 'pasador')
+  modelo('shutter', 'pinon')
+  modelo('springplate0', 'resorte')
+  for (const lastre of [12, 24]) modelo('lift' + lastre, 'cuerda-0', 'polea-0', 'cuerda-1', 'polea-1')
+  const piezas: PiezaColocada[] = [
+    { id: 'placa', tipo: 'placa', posicion: [.1, 0, 0], giroY: 90, apoyo: 'tablero' },
+    { id: 'elevador', tipo: 'elevador', posicion: [-.1, 0, 0], giroY: 0, apoyo: 'tablero' },
+  ]
+  const parte = (nombre: string) => mesa.grupo.getObjectByName(nombre)!
+  const poses: NonNullable<Parameters<Mesa['dibujar']>[4]> = new Map()
+  poses.set('puente/leaf', { p: [0, .005, .1], q: [0, 0, 0, 1] })
+  poses.set('compuerta/slider', { p: [-.021, .0004, -.1], q: [0, 0, 0, 1] })
+  poses.set('placa/head', { p: [.1, .021, 0], q: [0, Math.SQRT1_2, 0, Math.SQRT1_2] })
+  poses.set('elevador/platform', { p: [-.122, .1, 0], q: [0, 0, 0, 1] })
+  poses.set('elevador/weight', { p: [-.076, .044, 0], q: [0, 0, 0, 1] })
+  try {
+    await mesa['montar']()
+    mesa.dibujar(piezas, null, [], null)
+    const vieja = parte('cuerda-1')
+    const mover = vi.spyOn(parte('head').position, 'fromArray')
+    mesa.dibujar(piezas, null, [], null)
+    expect(mover).not.toHaveBeenCalled()
+    mover.mockRestore()
+    mesa.dibujar(piezas, null, [], null, poses)
+    expect(parte('pasador').position.x).toBeCloseTo(.024, 8)
+    expect(parte('pinon').rotation.z).toBeCloseTo(-6, 8)
+    expect(parte('resorte').scale.y).toBeCloseTo(.021, 8)
+    expect(parte('resorte').quaternion.y).toBeCloseTo(0, 8)
+    expect(parte('cuerda-0').scale.y).toBeCloseTo(.057, 8)
+    expect(parte('polea-0').rotation.y).toBeCloseTo(.088 / .007, 8)
+    expect(vieja.scale.y).toBeCloseTo(.104, 8)
+    mesa.dibujar(piezas, null, [], null)
+    expect(parte('pasador').position.x).toBeCloseTo(.017, 8)
+    expect(parte('pinon').rotation.z).toBeCloseTo(0, 8)
+    expect(parte('resorte').scale.y).toBeCloseTo(.014, 8)
+    expect(parte('polea-0').rotation.y).toBeCloseTo(0, 8)
+    expect(vieja.scale.y).toBeCloseTo(.016, 8)
+    // Un cambio de pose conserva la instancia, pero cambia su punto de reposo.
+    const desplazada: PiezaColocada = { ...piezas[1], posicion: [-.2, 0, 0] }
+    mesa.dibujar([desplazada], null, [], null)
+    expect(parte('cuerda-1')).toBe(vieja)
+    expect(vieja.parent!.position.x).toBe(-.2)
+    const nueva: PiezaColocada = { ...piezas[1], configuracion: { clase: 'elevador', modo: 'cable', lastre: 24 } }
+    mesa.dibujar([nueva], null, [], null, poses)
+    expect(parte('cuerda-1')).not.toBe(vieja)
+    expect(parte('cuerda-1').scale.y).toBeCloseTo(.092, 8)
+    expect(vieja.scale.y).toBeCloseTo(.016, 8)
+    expect(mesa.grupo.getObjectByName('head')).toBeUndefined()
+    mesa.dibujar([], null, [], null)
+    expect(mesa.grupo.getObjectByName('platform')).toBeUndefined()
+  } finally { mesa.dispose() }
+})
+
 describe('contrato entre renderizadores',()=>{
   it('describe la proyección real para que WebGPU conserve rayos, profundidad y transmisión',()=>{
     vi.stubGlobal('devicePixelRatio',1)

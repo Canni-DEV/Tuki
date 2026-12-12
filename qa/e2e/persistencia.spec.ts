@@ -146,14 +146,41 @@ test('una mesa sigue listada después de un fallo temporal del worker y se puede
   expect(resultado.reintentada.mesa.piezas).toHaveLength(1)
 })
 
-test('guardar un intento nunca restaura el nombre anterior; otra revisión se recupera separadamente', async ({ page }) => {
-  await abrirRevision(page)
+function desafioConIntento() {
   const doc: DocumentoDesafio = { esquema: 'tuki', tipo: 'desafio', version: 1, id: crypto.randomUUID(), revision: 1,
     estado: 'borrador', nombre: 'Original', motivo: '', formatoMesa: 'compacta', perfilFisico: perfil.id, catalogo: 'escenario-1',
     ordenFisico: 'geometria', empujon: { pieza: 'inicio', impulsoLocal: [0,0,.003], puntoLocal: [0,.04,0] },
     instalados: recta.objetos as PiezaColocada[], inventario: inventario({domino:solucion.armado.piezas.length}), permiteCableado: false,
     conexionesInstaladas: [], secuencias: [], solucion: { piezas: solucion.armado.piezas as PiezaColocada[], conexiones: [] } }
   const armado: Armado = { nivel: 'taller', revision: doc.revision, perfilFisico: perfil.id, piezas: doc.solucion.piezas, conexiones: [], saldo: inventario() }
+  return { doc, armado }
+}
+
+test('una sesión sigue pudiendo guardar tras abrir otros desafíos y refrescar la biblioteca', async ({ page }) => {
+  await abrirRevision(page)
+  const { doc, armado } = desafioConIntento()
+  const resultado = await page.evaluate(async ({ doc, armado }) => {
+    const retos = window.tukiRevision.desafios()
+    const activo = await retos.guardar(doc)
+    const otro = await retos.guardar({ ...doc, id: crypto.randomUUID(), nombre: 'Otro' })
+    await retos.cargar(otro.id)
+    await retos.abrir()
+    const guardado = await retos.guardarIntento(activo.id, activo.referencia, armado)
+    const reabierto = await retos.cargar(activo.id)
+    const ajeno = await retos.cargar(otro.id)
+    await retos.borrar(otro)
+    return { mismo: guardado.id === activo.id, intento: reabierto.intento,
+      intentoAjeno: ajeno.intento, listado: [...retos.listado.keys()], activo: activo.id }
+  }, { doc, armado })
+  expect(resultado.mismo).toBe(true)
+  expect(resultado.intento).toEqual(armado)
+  expect(resultado.intentoAjeno).toBeUndefined()
+  expect(resultado.listado).toEqual([resultado.activo])
+})
+
+test('guardar un intento nunca restaura el nombre anterior; otra revisión se recupera separadamente', async ({ page }) => {
+  await abrirRevision(page)
+  const { doc, armado } = desafioConIntento()
   const resultado = await page.evaluate(async ({ doc, armado }) => {
     const autor = window.tukiRevision.desafios(), jugador = window.tukiRevision.desafios()
     const original = await autor.guardar(doc), partida = await jugador.cargar(original.id)
