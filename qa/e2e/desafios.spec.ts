@@ -171,6 +171,44 @@ test.describe('Mis desafíos en pantalla táctil', () => {
   })
 })
 
+test('el autor conserva las guías de cada cable y los mínimos al cambiar qué queda instalado', async ({ page }) => {
+  await biblioteca(page)
+  const d = reto(true)
+  const pieza = (id: string, tipo: PiezaColocada['tipo'], x: number, z: number): PiezaColocada =>
+    ({ id, tipo, apoyo: 'tablero', posicion: [x, 0, z], giroY: 0 })
+  d.instalados = [pieza('inicio', 'inicio', -.2, .1), pieza('meta', 'meta', .2, .1),
+    pieza('a', 'boton', -.2, -.08), pieza('b', 'boton', -.1, -.08), pieza('r', 'puerta', .12, -.08)]
+  d.conexionesInstaladas = [{ mando: 'a', receptor: 'r', guias: [{ objeto: 'mesa', local: [0, 0, -.1] }] }]
+  d.solucion = { piezas: [pieza('ficha', 'domino', 0, .1)], conexiones: [{ mando: 'b', receptor: 'r' }] }
+  d.inventario.domino = 1
+  await importar(page, d)
+  await page.getByText(/Objetos instalados ·/).click()
+  await page.locator('[data-fijo=ficha]').check()
+  await expect(page.locator('[data-minimo=domino]')).toHaveText('Solución: 0')
+  await page.locator('[data-fijo=ficha]').uncheck()
+  await expect(page.locator('[data-minimo=domino]')).toHaveText('Solución: 1')
+  await page.getByText(/Conexiones instaladas ·/).click()
+  await expect(page.locator('[data-cable="0"]')).toBeChecked()
+  await expect(page.locator('[data-cable="1"]')).not.toBeChecked()
+  const guardar = async () => {
+    await page.getByRole('button', { name: 'Guardar borrador', exact: true }).click()
+    await expect(page.locator('.author-status')).toHaveText('Cambios guardados.')
+    return page.evaluate(async () => {
+      const [resumen] = await window.tukiRevision.almacen.listar()
+      return (await window.tukiRevision.desafios().cargar(resumen.id)).documento
+    })
+  }
+  await page.locator('[data-cable="1"]').check()
+  const ambos = await guardar()
+  expect(ambos.conexionesInstaladas).toEqual([...d.conexionesInstaladas, { ...d.solucion.conexiones[0], guias: [] }])
+  expect(ambos.solucion.conexiones).toEqual([])
+  await page.locator('[data-cable="1"]').uncheck()
+  const restaurado = await guardar()
+  expect(restaurado.conexionesInstaladas).toEqual(d.conexionesInstaladas)
+  expect(restaurado.solucion).toEqual(d.solucion)
+  expect(restaurado.inventario).toEqual(d.inventario)
+})
+
 test('certifica, exporta y conserva un borrador; cambiar reglas invalida la certificación',async({page})=>{
   await biblioteca(page);await importar(page,reto())
   await expect(page.getByRole('heading',{name:'Crear desafío',exact:true})).toBeVisible()

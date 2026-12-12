@@ -1,4 +1,6 @@
-import { beforeAll, expect, it } from 'vitest'
+import { beforeAll, expect, it, vi } from 'vitest'
+import type { Espacio } from '../src/espacio'
+import { Mesa } from '../src/scene'
 import { SuperficiesCable, borne, type Tendido } from '../src/cables'
 import { Editor, validarPieza } from '../src/editor'
 import { niveles } from '../src/levels'
@@ -39,6 +41,46 @@ for (const nivel of niveles.filter(n => n.instalacion)) it(nivel.nombre + ' abre
   expect(editor.historia).toHaveLength(0)
   expect(() => editor.cargar({ ...editor.armado, conexiones: [c] })).toThrow()
   if (nivel.id === 'puerta') expect(validarPieza(nivel, pieza('bola', 'bolita', [-.04, .022, -.006], 'boton/apoyo'), [])).toBeNull()
+})
+
+it('rechaza un circuito mal formado en lugar de tratarlo como una lista vacía', () => {
+  const editor = new Editor(nivelTaller('Circuito'))
+  const inicial = editor.armado
+  expect(() => editor.cargar({ ...inicial, conexiones: {} as never })).toThrow(/Conexión inválida/)
+  expect(editor.armado).toBe(inicial)
+})
+
+it('reordena cables sin recalcularlos y retira solo los recorridos reemplazados o desconectados', () => {
+  const n = nivelTaller('Dos cables')
+  const mesa = new Mesa({ oscuro: false, invalidar() {} } as Espacio, n)
+  const objetos = [pieza('a', 'boton', [-.12, 0, -.1]), pieza('b', 'boton', [-.12, 0, .1]),
+    pieza('p', 'puerta', [.12, 0, -.1]), pieza('q', 'puerta', [.12, 0, .1])]
+  const uno = { mando: 'a', receptor: 'p' }, dos = { mando: 'b', receptor: 'q' }
+  const trazar = vi.spyOn(SuperficiesCable.prototype, 'trazar')
+  try {
+    mesa['dibujarCables'](objetos, [uno, dos], [])
+    const [rutaUno, rutaDos] = mesa.recorridosCable()
+    expect(rutaUno).toHaveLength(1)
+    expect(rutaDos).toHaveLength(1)
+    expect(trazar).toHaveBeenCalledTimes(2)
+    mesa['dibujarCables'](objetos, [{ ...dos }, { ...uno }], [])
+    expect(mesa.recorridosCable()).toEqual([rutaDos, rutaUno])
+    expect(trazar).toHaveBeenCalledTimes(2)
+    const movida = pieza('b', 'boton', [-.18, 0, .1])
+    mesa['dibujarCables'](objetos, [dos, uno], [movida])
+    expect(mesa.recorridosCable()[0]).not.toEqual(rutaDos)
+    expect(mesa.recorridosCable()[1]).toEqual(rutaUno)
+    expect(trazar).toHaveBeenCalledTimes(3)
+    mesa['dibujarCables'](objetos, [uno], [])
+    expect(mesa.recorridosCable()).toEqual([rutaUno])
+    expect(trazar).toHaveBeenCalledTimes(3)
+    mesa['dibujarCables'](objetos, [], [])
+    expect(mesa.recorridosCable()).toEqual([])
+    expect(mesa['circuitos'].children).toEqual([mesa['terminales']])
+  } finally {
+    trazar.mockRestore()
+    mesa.dispose()
+  }
 })
 
 it('saca el cable de una yerbera por el borde circular de su tapa', () => {

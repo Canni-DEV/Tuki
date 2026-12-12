@@ -3,7 +3,7 @@ import { compilarEscenario, validarConstruccion } from './construccion'
 import { Editor } from './editor'
 import { initPhysics, Simulation } from './simulation'
 import { leerMesa, leerMesaAsync, mesaNueva, type DocumentoMesa } from './taller'
-import { esMando, esReceptor, formatosMesa, inventario, limitePiezasTaller, perfil, secuenciasValidas, tipos,
+import { claveConexion, esMando, esReceptor, formatosMesa, inventario, limitePiezasTaller, perfil, secuenciasValidas, tipos,
   type Armado, type Conexion, type ConexionInstalada, type FormatoMesa, type Nivel, type PiezaColocada, type Saldo, type Secuencia } from './types'
 
 export const versionCatalogo = 'escenario-1'
@@ -56,15 +56,16 @@ export function leerDesafio(data: unknown): DocumentoDesafio {
   if (Object.entries(d.inventario).some(([t, n]) => !tipos.includes(t as keyof Saldo) || !Number.isSafeInteger(n) || n < 0 || n > limitePiezasTaller)) fallar('Cantidades de inventario inválidas.')
   const saldo = inventario(d.inventario)
   if (saldo.inicio || saldo.meta || d.instalados.length + Object.values(saldo).reduce((a,b) => a+b,0) > limitePiezasTaller) fallar('El escenario y su inventario superan los 200 objetos o repiten extremos.')
-  const ids = new Set(['mesa', 'tablero'])
+  const porId = new Map<string, PiezaColocada>()
   const todas = [...d.instalados, ...d.solucion.piezas]
   for (const p of todas) {
-    if (!p || !identificador(p.id) || ids.has(p.id) || !tipos.includes(p.tipo) || !vector(p.posicion) ||
+    const id = p?.id
+    if (!p || !identificador(id) || id === 'mesa' || id === 'tablero' || porId.has(id) || !tipos.includes(p.tipo) || !vector(p.posicion) ||
         !Number.isFinite(p.giroY) || typeof p.apoyo !== 'string' || !configuracionValida(p.tipo,p.configuracion) ||
         (p.apoyos !== undefined && (!Array.isArray(p.apoyos) || !p.apoyos.length || p.apoyos.some(a=>typeof a!=='string') || !p.apoyos.includes(p.apoyo))) ||
         Object.hasOwn(p, 'escala')) fallar('Pieza inválida en el desafío.')
-    for (const rol of ['inicio', 'meta']) if ((p.id === rol) !== (p.tipo === rol)) fallar('Identificador de extremo inválido.')
-    ids.add(p.id)
+    for (const rol of ['inicio', 'meta']) if ((id === rol) !== (p.tipo === rol)) fallar('Identificador de extremo inválido.')
+    porId.set(id, p)
   }
   for (const p of d.solucion.piezas) if (--saldo[p.tipo] < 0) fallar('La solución necesita más piezas que las ofrecidas.')
   const instalados = new Set(d.instalados.map(p => p.id))
@@ -72,12 +73,12 @@ export function leerDesafio(data: unknown): DocumentoDesafio {
       d.conexionesInstaladas.length + d.solucion.conexiones.length > 10000 || d.secuencias.length > 200) fallar('Circuito inválido.')
   const pares = new Set<string>()
   const comprobarCable = (c: Conexion, fijo: boolean) => {
-    const a = todas.find(p => p.id === c?.mando), b = todas.find(p => p.id === c?.receptor)
-    if (!a || !b || !esMando(a.tipo) || !esReceptor(b.tipo) || pares.has(c.mando + '/' + c.receptor) ||
+    const a = porId.get(c?.mando), b = porId.get(c?.receptor)
+    if (!a || !b || !esMando(a.tipo) || !esReceptor(b.tipo) || pares.has(claveConexion(c)) ||
         (fijo && (!instalados.has(c.mando) || !instalados.has(c.receptor)))) fallar('Conexión inválida o duplicada.')
     const cfg = configuracion(b!)
     if (cfg && 'modo' in cfg && cfg.modo !== 'cable') fallar('El receptor debe activarse por cable.')
-    pares.add(c.mando + '/' + c.receptor)
+    pares.add(claveConexion(c))
   }
   for (const c of d.conexionesInstaladas) {
     comprobarCable(c, true)
@@ -193,8 +194,9 @@ export function actualizarSolucion(d: DocumentoDesafio, mesa: DocumentoMesa): Do
   for (const t of tipos) saldo[t] = Math.max(saldo[t], piezas.filter(p => p.tipo === t).length)
   saldo.inicio = saldo.meta = 0
   const conexionesInstaladas: ConexionInstalada[] = [], conexiones: Conexion[] = []
+  const instaladas = new Map(d.conexionesInstaladas.map(c => [claveConexion(c), c]))
   for (const c of mesa.conexiones ?? []) {
-    const instalada = d.conexionesInstaladas.find(x => x.mando === c.mando && x.receptor === c.receptor)
+    const instalada = instaladas.get(claveConexion(c))
     if (instalada) conexionesInstaladas.push(instalada)
     else if (d.permiteCableado) conexiones.push(c)
     else if (fijos.has(c.mando) && fijos.has(c.receptor)) conexionesInstaladas.push({ ...c, guias: [] })

@@ -12,13 +12,16 @@ import { initPhysics } from './simulation'
 import { contactosDePieza, admiteVoladizo } from './contactos'
 import { shapes, assemblies, partRotation, bases, escenario } from './shapes'
 import { diametroBaseLanzador } from './formas-dispositivos'
-import { validarPieza } from './editor'
+import { familiaApoyada, validarPieza } from './editor'
 import { crearSello } from './sellos'
 import { SuspiroVictoria, duracionVictoria } from './victoria'
-import { esMesaLibre, puedeCablear, objetosInstalados, pieceAsset, esMando, esReceptor, type Conexion } from './types'
+import { claveConexion, esMesaLibre, puedeCablear, objetosInstalados, pieceAsset, esMando, esReceptor, type Conexion } from './types'
 import type { Nivel, PiezaColocada, TipoColocable, Vec3 } from './types'
 
 type Poses = Map<string, { p: Vec3, q: [number, number, number, number] }>
+type Previa = { piezas: PiezaColocada[]; error: string | null }
+type DetallePrevia = { pieza: PiezaColocada; otras: PiezaColocada[]; objeto?: string }
+type RutaCable = { reposo: Tendido; limites: THREE.Box3; grupo: THREE.Group }
 interface IndicadorDispositivo {
   root: THREE.Group
   altura: number
@@ -121,9 +124,9 @@ export class Mesa {
   private cablesEditables?: Conexion[]
   private previewCable = ''
   private superficiesCable?: SuperficiesCable
-  private rutas: { conexion: Conexion; reposo: Tendido; limites: THREE.Box3; grupo: THREE.Group }[] = []
+  private rutas = new Map<string, RutaCable>()
   mostrarCables(visible: boolean) { this.circuitos.visible = visible; this.espacio.invalidar() }
-  recorridosCable() { return this.rutas.map(r => r.reposo.map(t => t.map(p => p.toArray()))) }
+  recorridosCable() { return Array.from(this.rutas.values(), r => r.reposo.map(t => t.map(p => p.toArray()))) }
   private hilo = new THREE.MeshStandardMaterial({ color: 0x3c5055, roughness: .82 })
   private borne = new THREE.MeshStandardMaterial({ color: 0xd29b49, metalness: .48, roughness: .34 })
   motivoPuntero = 'Volvé a la mesa'
@@ -171,6 +174,8 @@ export class Mesa {
   readonly objetosCamara = new THREE.Box3()
   private readonly fixedOccluders: THREE.Mesh[] = []
   private readonly pickables = new Map<string, THREE.Mesh[]>()
+  private mallasPuntero?: { seleccionables: THREE.Mesh[]; solidas: THREE.Mesh[] }
+  private detallePrevia?: DetallePrevia
   private selection = new THREE.Group()
   private contactos = new THREE.Group()
   private materialContacto = new THREE.MeshBasicMaterial({color:0x41aa81, transparent:true, opacity:.25, depthTest:false, depthWrite:false, side:THREE.DoubleSide})
@@ -286,6 +291,7 @@ export class Mesa {
       this.grupo.add(root)
       this.fixed.set(item.id, root)
     }
+    this.mallasPuntero = undefined
     for (const pieza of objetosInstalados(this.nivel)) this.registrarIndicador(pieza, this.fixed.get(pieza.id)!)
     if (new URLSearchParams(location.search).has('colisionadores')) {
       this.colliderOverlay = (await import('./scene-debug')).mostrarColisionadores
@@ -458,14 +464,23 @@ export class Mesa {
     return point ? [point.x, point.y, point.z] : null
   }
 
+  private mallasDeMesa() {
+    if (!this.mallasPuntero) {
+      const seleccionables = [...this.pickables.values()].flat()
+      // Inicio y meta fijos también se pueden seleccionar. Conservar el orden de intersección.
+      const solidas = [...new Set([...this.fixedOccluders, ...seleccionables])]
+      this.mallasPuntero = { seleccionables, solidas }
+    }
+    return this.mallasPuntero
+  }
+
   alturaAnclaCamara(x: number, y: number) {
     this.pointerRay(x, y)
     // Only committed models participate: never ghosts, selection rings or labels.
-    const meshes = [...new Set([...this.fixedOccluders, ...Array.from(this.pickables.values()).flat()])]
-      .filter(mesh => {
-        for (let o: THREE.Object3D | null = mesh; o; o = o.parent) if (!o.visible) return false
-        return true
-      })
+    const meshes = this.mallasDeMesa().solidas.filter(mesh => {
+      for (let o: THREE.Object3D | null = mesh; o; o = o.parent) if (!o.visible) return false
+      return true
+    })
     return this.ray.intersectObjects(meshes, false)[0]?.point.y ?? this.tableroCamara.y
   }
 
@@ -539,34 +554,29 @@ export class Mesa {
   }
 
   previaVisible(p: PiezaColocada) {
-    const solids = [...new Set([...this.fixedOccluders, ...Array.from(this.pickables.values()).flat()])]
-      .filter(mesh => mesh.userData.piece !== p.id)
+    const solids = this.mallasDeMesa().solidas.filter(mesh => mesh.userData.piece !== p.id)
     return this.cimaVisible(p, solids)
   }
 
   apuntar(clientX: number, clientY: number, tipo: TipoColocable, origen?: PiezaColocada, giroY = 0,
-    validarMovimiento?: (pieza: PiezaColocada) => string | null,
-    configuracion = origen?.configuracion): { apoyo: string, posicion: Vec3 } | null {
+    validarMovimiento?: (pieza: PiezaColocada) => Previa,
+    configuracion = origen?.configuracion): (Previa & { apoyo: string, posicion: Vec3 }) | null {
     this.pointerRay(clientX, clientY)
     const pointer = this.ray.ray.clone()
     this.motivoPuntero = 'Volvé a la mesa'
-    const excluded = new Set<string>(origen ? [origen.id] : [])
     const propuesta = (apoyo: string, posicion: Vec3): PiezaColocada => ({
-      id: origen?.id ?? '@previa', tipo, configuracion, apoyo, posicion, giroY,
+      id: origen?.id ?? '@previa', tipo, ...(configuracion && { configuracion }), apoyo, posicion, giroY,
     })
     const piezas = this.lastPieces ?? []
-    for (let n = -1; n !== excluded.size;) {
-      n = excluded.size
-      for (const p of piezas) if ((p.apoyos ?? [p.apoyo]).every(id => excluded.has(id.split('/')[0]))) excluded.add(p.id)
-    }
-    const solids = [...new Set([...this.fixedOccluders, ...Array.from(this.pickables.values()).flat()])]
-      .filter(mesh => !excluded.has(mesh.userData.piece))
+    const excluded = origen && familiaApoyada(piezas, origen.id)
+    const { solidas } = this.mallasDeMesa()
+    const solids = excluded ? solidas.filter(mesh => !excluded.has(mesh.userData.piece)) : solidas
     const hit = this.ray.intersectObjects(solids, false)[0]
     const selected = hit?.object.userData.piece
     const candidates: { apoyo: string, posicion: Vec3, directo: boolean, distance: number }[] = []
     const radio = radioHuella(tipo)
     for (const s of this.surfaces) {
-      if (excluded.has(s.objeto) || !s.admite.includes(tipo)) continue
+      if (excluded?.has(s.objeto) || !s.admite.includes(tipo)) continue
       this.plane.constant = -s.y
       const point = pointer.intersectPlane(this.plane, new THREE.Vector3())
       if (!point) continue
@@ -584,14 +594,26 @@ export class Mesa {
     }
     this.ray.ray.copy(pointer)
     candidates.sort((a, b) => Number(b.directo) - Number(a.directo) || a.distance - b.distance)
-    const others = piezas.filter(p => !excluded.has(p.id))
-    const validar = validarMovimiento ?? (p => validarPieza(this.nivel, p, others))
-    return candidates.find(c => !validar(propuesta(c.apoyo, c.posicion))) ?? candidates[0] ?? null
+    const otras = excluded && !validarMovimiento ? piezas.filter(p => !excluded.has(p.id)) : piezas
+    let primera = null
+    for (const { apoyo, posicion } of candidates) {
+      const pieza = propuesta(apoyo, posicion)
+      const detalle: DetallePrevia = { pieza, otras }
+      const resultado = validarMovimiento ? validarMovimiento(pieza)
+        : { piezas: [pieza], error: validarPieza(this.nivel, pieza, otras, detalle) }
+      if (!resultado.error) return { apoyo, posicion, ...resultado }
+      // Si todos los apoyos fallan, el editor muestra el primer candidato con su propio motivo.
+      if (!primera) {
+        primera = { apoyo, posicion, ...resultado }
+        if (!origen && !validarMovimiento) this.detallePrevia = detalle
+      }
+    }
+    return primera
   }
 
   seleccionar(clientX: number, clientY: number): { id: string, aro: boolean } | null {
     this.pointerRay(clientX, clientY)
-    const targets = [...this.pickables.values()].flat()
+    const targets = this.mallasDeMesa().seleccionables
     const hit = this.ray.intersectObjects(targets, false)[0]
     const occluder = this.ray.intersectObjects(this.fixedOccluders, false)[0]
     if (this.selectedId && this.selectedRadius) {
@@ -658,7 +680,7 @@ export class Mesa {
 
     disposeGeometry(this.terminales); this.terminales.clear()
     const anteriores = this.rutas, antes = this.superficiesCable
-    this.rutas = []
+    this.rutas = new Map()
     const actuales = Array.from(porId.values())
     for (const p of [...objetosInstalados(this.nivel), ...actuales]) {
       if (!esMando(p.tipo) && !esReceptor(p.tipo)) continue
@@ -672,22 +694,29 @@ export class Mesa {
     // Only the canonical, unobstructed campaign installation has baked routes.
     const fijas = !actuales.length && niveles.includes(this.nivel)
       ? tendidos[this.nivel.id as keyof typeof tendidos] : undefined
+    const precalculadas = fijas && new Map(fijas.map(r => [claveConexion(r), r]))
     if (superficies) for (const conexion of conexiones) {
-      const anterior = anteriores.find(r => r.conexion.mando === conexion.mando && r.conexion.receptor === conexion.receptor)
+      const clave = claveConexion(conexion)
+      const anterior = anteriores.get(clave)
       const afecta = !anterior || !anterior.reposo.length || cambios.some(id => {
         if (id === conexion.mando || id === conexion.receptor) return true
         return [antes?.limitesObjetos.get(id), superficies.limitesObjetos.get(id)].some(c => c && c.intersectsBox(anterior.limites))
       })
-      if (anterior && !afecta) { this.rutas.push(anterior); continue }
-      const fija = fijas?.find(r => r.mando === conexion.mando && r.receptor === conexion.receptor)
+      if (anterior && !afecta) {
+        this.rutas.set(clave, anterior)
+        anteriores.delete(clave)
+        continue
+      }
+      const fija = precalculadas?.get(clave)
       const reposo = fija ? fija.tramos.map(t => t.map(p => new THREE.Vector3().fromArray(p))) : superficies.trazar(conexion)
       const limites = fija ? new THREE.Box3(new THREE.Vector3().fromArray(fija.min), new THREE.Vector3().fromArray(fija.max))
         : superficies.limitesRuta(reposo)
       const grupo = new THREE.Group()
-      this.rutas.push({ conexion, reposo, limites, grupo })
+      this.rutas.set(clave, { reposo, limites, grupo })
       this.tubos(grupo, reposo); this.circuitos.add(grupo)
     }
-    for (const r of anteriores) if (!this.rutas.includes(r)) {
+    // Quedan únicamente los tendidos retirados o reemplazados por un nuevo recorrido.
+    for (const r of anteriores.values()) {
       this.circuitos.remove(r.grupo); disposeGeometry(r.grupo)
     }
   }
@@ -695,6 +724,7 @@ export class Mesa {
     if (this.retired || !this.fixed.size) return
     this.espacio.invalidar()
     if (this.lastPieces !== piezas) {
+      this.detallePrevia = undefined
       const support = conApoyos(this.nivel, piezas)
       this.surfaces = support.superficies.map(s => ({ ...s, ...surfaceRect(support, s.id) }))
       this.lastPieces = piezas
@@ -723,6 +753,7 @@ export class Mesa {
         this.grupo.add(root); this.placed.set(piece.id, root)
         this.registrarIndicador(piece, root)
         this.pickables.set(piece.id, this.collectMeshes(root))
+        this.mallasPuntero = undefined
         if (this.colliderOverlay) root.add(this.colliderOverlay(asset))
       }
       root.visible = !previews?.has(piece.id)
@@ -758,6 +789,7 @@ export class Mesa {
     this.grupo.remove(root)
     this.placed.delete(id)
     this.indicadores.delete(id)
+    this.mallasPuntero = undefined
   }
 
   private registrarIndicador(pieza: PiezaColocada, root: THREE.Group) {
@@ -918,8 +950,9 @@ export class Mesa {
     this.previewKey = key
     this.conflicto.visible = false
     if (invalid && pieces.length === 1 && this.lastPieces) {
-      const detalle: { objeto?: string } = {}
-      validarPieza(this.nivel, pieces[0], this.lastPieces, detalle)
+      const previa = this.detallePrevia
+      const detalle: { objeto?: string } = previa?.pieza === pieces[0] && previa.otras === this.lastPieces ? previa : {}
+      if (detalle !== previa) validarPieza(this.nivel, pieces[0], this.lastPieces, detalle)
       const objeto = detalle.objeto && (this.fixed.get(detalle.objeto) ?? this.placed.get(detalle.objeto))
       if (objeto) {
         this.conflicto.setFromObject(objeto)

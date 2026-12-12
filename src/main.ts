@@ -1140,7 +1140,7 @@ function conectarEdicion(canvas: HTMLCanvasElement) {
     indicador(ev.clientX, ev.clientY)
     redibujar()
   }
-  canvas.addEventListener('wheel', revisarVista, { passive: true })
+  // Rueda, órbita y gestos táctiles ya notifican el cambio tras mover la cámara.
   canvas.addEventListener('camaracambio', ev => {
     const p = (ev as CustomEvent<{ x: number; y: number }>).detail
     revisarVista({ clientX: p.x, clientY: p.y })
@@ -1161,7 +1161,7 @@ function conectarEdicion(canvas: HTMLCanvasElement) {
     const pieza: PiezaColocada = { id: '@inicio-fila', tipo: 'domino', posicion, apoyo: p?.apoyo ?? '', giroY }
     inicioFila = { pieza, tactil: esTactil }
     previas = [pieza]
-    motivo = p ? validarPieza(nivel, pieza, editor.armado.piezas) : mesa!.motivoPuntero
+    motivo = p ? p.error : mesa!.motivoPuntero
     return p ? pieza : undefined
   }
   refrescarInicioFila = () => {
@@ -1172,7 +1172,7 @@ function conectarEdicion(canvas: HTMLCanvasElement) {
   }
   const drop = (ev: PointerEvent, presentar = true) => {
     if (dialog.open || menuInventario?.bloqueaMesa || validando || fase !== 'edicion' || !cargado || !mesa) return
-    if (ev.buttons & 2) { revisarVista(ev); return }
+    if (ev.buttons & 2) return
     if (cableando) return
     const { clientX: x, clientY: y } = ev
     if (finOrbita && previas.length && finOrbita.x === x && finOrbita.y === y) return
@@ -1204,7 +1204,6 @@ function conectarEdicion(canvas: HTMLCanvasElement) {
       const ang = (Math.atan2(p[0] - o.posicion[0], p[2] - o.posicion[2]) * 180) / Math.PI
       const libre = (o.giroY + ang - gesto.angulo! + 360) % 360
       const nueva = { ...o, giroY: ev.shiftKey ? Math.round(libre / 15) * 15 : libre }
-      previas = [nueva]
       const move = editor.movimiento(nueva)
       previas = move.piezas
       motivo = move.error
@@ -1214,21 +1213,18 @@ function conectarEdicion(canvas: HTMLCanvasElement) {
       if (!t || (!gesto && ev.buttons)) return
       if (gesto?.tipo === 'mover' && Math.hypot(x - gesto.x, y - gesto.y) < 3 && !previas.length) return
       const giroY = o?.giroY ?? plantilla?.giroY ?? nivel.fijos.find(p => p.rol === 'inicio')?.giroY ?? 0
-      const configuracion = o?.configuracion ?? plantilla?.configuracion
-      const p = mesa.apuntar(x, y, t, o, giroY, o ? pieza => editor.movimiento(pieza).error : undefined, configuracion)
-      const pos = p?.posicion ?? mesa.superficiePunto(x, y, o?.posicion[1] ?? 0)
-      if (!pos) return
-      const nueva: PiezaColocada = {
-        id: o?.id ?? '@previa',
-        tipo: t,
-        ...(configuracion && { configuracion: structuredClone(configuracion) }),
-        apoyo: p?.apoyo ?? '',
-        posicion: pos,
-        giroY,
+      const configuracion = o?.configuracion ?? (plantilla?.configuracion && structuredClone(plantilla.configuracion))
+      const p = mesa.apuntar(x, y, t, o, giroY, o ? pieza => editor.movimiento(pieza) : undefined, configuracion)
+      if (p) {
+        previas = p.piezas
+        motivo = p.error
+      } else {
+        const posicion = mesa.superficiePunto(x, y, o?.posicion[1] ?? 0)
+        if (!posicion) return
+        previas = [{ id: o?.id ?? '@previa', tipo: t, ...(configuracion && { configuracion }),
+          apoyo: '', posicion, giroY }]
+        motivo = mesa.motivoPuntero
       }
-      previas = [nueva]
-      if (o && p) { const move = editor.movimiento(nueva); previas = move.piezas; motivo = move.error }
-      else motivo = p ? validarPieza(nivel, nueva, editor.armado.piezas) : mesa.motivoPuntero
     }
     if (presentar) presentacionPrevia.programar(() => { indicador(x, y); redibujar() })
   }
