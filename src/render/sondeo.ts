@@ -61,7 +61,7 @@ export async function prepararSondeo(juego: Espacio, signal: AbortSignal) {
           let now = start, frames = 0
           do {
             while (!sim.result && sim.tick * perfil.paso < (now-start)/1000) sim.step()
-            mesa.dibujar(armado.piezas, null, [], null, sim.poses(), armado.conexiones)
+            mesa.dibujar(armado.piezas, null, [], null, sim.poses(), armado.conexiones, 'alRenderizar')
             await dibujar(false)
             now = await nextFrame(probeSignal)
             frames++

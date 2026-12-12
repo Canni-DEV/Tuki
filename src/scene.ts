@@ -19,6 +19,7 @@ import { claveConexion, esMesaLibre, puedeCablear, objetosInstalados, pieceAsset
 import type { Nivel, PiezaColocada, Pose, TipoColocable, Vec3 } from './types'
 
 type Poses = Map<string, { p: Vec3, q: [number, number, number, number] }>
+export type ActualizacionMatrices = 'inmediata' | 'alRenderizar'
 interface ModeloMesa {
   root: THREE.Group
   reposo: Pose & { id: string }
@@ -835,7 +836,8 @@ export class Mesa {
     if (modelo.sello) modelo.sello.visible = !poses
   }
 
-  dibujar(piezas: PiezaColocada[], seleccion: string | null, previas: PiezaColocada[], error: string | null, poses?: Poses, cables: Conexion[] = []) {
+  dibujar(piezas: PiezaColocada[], seleccion: string | null, previas: PiezaColocada[], error: string | null,
+    poses?: Poses, cables: Conexion[] = [], matrices: ActualizacionMatrices = 'inmediata') {
     if (this.retired || !this.fixed.size) return
     this.espacio.invalidar()
     const cambio = this.lastPieces !== piezas
@@ -866,7 +868,10 @@ export class Mesa {
     this.showSelection(selection, fixed)
     this.mostrarContactos(piezas,poses ? undefined : previas[0] ?? selection,previas)
     this.showPreviews(poses ? [] : previas, error)
-    this.grupo.updateMatrixWorld(true)
+    // WebGL y la captura de Calidad recorren la escena antes de dibujarla.
+    // Fuera de ese cuadro, cámara y selección pueden consultar la mesa en el acto.
+    if (matrices === 'inmediata' || !poses || this.grupo.parent !== this.espacio.scene || !this.espacio.scene.matrixWorldAutoUpdate)
+      this.grupo.updateMatrixWorld(true)
   }
 
   private retirarPieza(id: string, root: THREE.Group) {

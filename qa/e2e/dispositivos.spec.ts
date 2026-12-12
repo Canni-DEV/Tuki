@@ -52,10 +52,22 @@ for (const montaje of ['dispositivos200', 'disparo']) {
       }
       const indicadores = () => mesa.getObjectsByProperty('name', 'estado-dispositivo').map(o => o.position.y).sort()
       qa.empujar()
-      await qa.avanzarHastaResultado()
+      // El arranque es inmediato. A partir del primer cuadro, cada recorrido
+      // de la escena debe incluir una sola actualización de la mesa.
+      const escena = mesa.parent!
+      const actualizarEscena = escena.updateMatrixWorld
+      const actualizarMesa = mesa.updateMatrixWorld
+      let pasadasEscena = 0, pasadasMesa = 0
+      escena.updateMatrixWorld = force => { pasadasEscena++; actualizarEscena.call(escena, force) }
+      mesa.updateMatrixWorld = force => { pasadasMesa++; actualizarMesa.call(mesa, force) }
+      try { await qa.avanzarHastaResultado() }
+      finally {
+        escena.updateMatrixWorld = actualizarEscena
+        mesa.updateMatrixWorld = actualizarMesa
+      }
       const final = { indicadores: indicadores(), longitud: resorte.scale.y, resultado: qa.estado().resultado }
       qa.editar()
-      return { fichas: fichas.length, busquedas, mecanismos: mecanismos.length, busquedasPartes, final,
+      return { fichas: fichas.length, busquedas, mecanismos: mecanismos.length, busquedasPartes, pasadasEscena, pasadasMesa, final,
         alEditar: { indicadores: indicadores(), longitud: resorte.scale.y } }
     }, montaje)
     if (montaje === 'dispositivos200') {
@@ -68,6 +80,8 @@ for (const montaje of ['dispositivos200', 'disparo']) {
     expect(datos.busquedas).toBe(0)
     expect(datos.mecanismos).toBeGreaterThan(0)
     expect(datos.busquedasPartes).toBe(0)
+    expect(datos.pasadasEscena).toBeGreaterThan(0)
+    expect(datos.pasadasMesa).toBe(datos.pasadasEscena)
   })
 }
 

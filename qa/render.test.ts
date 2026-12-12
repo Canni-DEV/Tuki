@@ -86,6 +86,54 @@ it('anima las partes fijas y editables, restituye el reposo y renueva las refere
 })
 
 describe('contrato entre renderizadores',()=>{
+  it('actualiza las matrices una vez al presentar la partida y de inmediato para la cámara y la edición', async () => {
+    vi.stubGlobal('location', { search: '' })
+    vi.stubGlobal('devicePixelRatio', 1)
+    const scene = new THREE.Scene(), camera = new THREE.OrthographicCamera()
+    const mesa = new Mesa({ scene, camera, oscuro: false, invalidar() {}, actualizarLuz() {},
+      height: 600, vista: { alto: .4 } } as unknown as Espacio, baseMesa('Matrices'))
+    const ficha = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial())
+    ficha.name = 'ficha'
+    ficha.position.y = .025
+    mesa['loaded'].set('table', new THREE.Group())
+    mesa['loaded'].set('domino', new THREE.Group().add(ficha))
+    const piezas: PiezaColocada[] = [{ id: 'pieza', tipo: 'domino', posicion: [.1, 0, 0], giroY: 0, apoyo: 'tablero' }]
+    const poses = (x: number): NonNullable<Parameters<Mesa['dibujar']>[4]> =>
+      new Map([['pieza', { p: [x, 0, 0], q: [0, 0, 0, 1] }]])
+    const animar = (x: number) => mesa.dibujar(piezas, null, [], null, poses(x), [], 'alRenderizar')
+    try {
+      await mesa['montar']()
+      scene.add(mesa.grupo)
+      mesa.grupo.position.x = 1
+      mesa.dibujar(piezas, null, [], null, poses(.2))
+      const malla = mesa.grupo.getObjectByName('ficha')!
+      const posicion = () => new THREE.Vector3().setFromMatrixPosition(malla.matrixWorld).toArray()
+      expect(posicion()).toEqual([1.2, .025, 0])
+      const actualizar = vi.spyOn(mesa.grupo, 'updateMatrixWorld')
+      animar(.3)
+      scene.updateMatrixWorld() // WebGLRenderer
+      expect(actualizar).toHaveBeenCalledTimes(1)
+      expect(posicion()).toEqual([1.3, .025, 0])
+      actualizar.mockClear()
+      animar(.4)
+      const cuadro = new PresentacionRender().capture(scene, camera, 800, 600, false)
+      expect(actualizar).toHaveBeenCalledTimes(1)
+      expect(posicion()).toEqual([1.4, .025, 0])
+      expect(cuadro.objects.find(o => o.id === malla.uuid)).toMatchObject({
+        matrix: malla.matrixWorld.toArray(), castShadow: true, receiveShadow: true,
+      })
+      mesa.dibujar(piezas, null, [], null)
+      expect(posicion()).toEqual([1.1, .025, 0])
+      scene.matrixWorldAutoUpdate = false
+      animar(.5)
+      expect(posicion()).toEqual([1.5, .025, 0])
+      scene.matrixWorldAutoUpdate = true
+      mesa.grupo.removeFromParent()
+      animar(.6)
+      expect(posicion()).toEqual([1.6, .025, 0])
+    } finally { mesa.dispose(); ficha.geometry.dispose(); ficha.material.dispose() }
+  })
+
   it('describe la proyección real para que WebGPU conserve rayos, profundidad y transmisión',()=>{
     vi.stubGlobal('devicePixelRatio',1)
     const p=new PresentacionRender(),scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(30,16/9,.001,20)

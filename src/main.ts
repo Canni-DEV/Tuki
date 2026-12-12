@@ -3,7 +3,7 @@ import { configurable } from './dispositivos'
 import './style.css'
 import { EntradaPorCuadro, Interpolacion, PresentacionPrevia } from './presentacion'
 import type { ResultadoTrazo, SesionTrazo } from './trazado'
-import type { Mesa } from './scene'
+import type { ActualizacionMatrices, Mesa } from './scene'
 import { Espacio, type Encuadre } from './espacio'
 import { conectarCamara } from './gestos-camara'
 import type { ModoCamara } from './camara'
@@ -396,7 +396,7 @@ function libre(n: Nivel) {
 }
 const presentacionPrevia = new PresentacionPrevia()
 const entradaTrazo = new EntradaPorCuadro<PointerEvent>()
-function redibujar(poses = fase === 'edicion' ? undefined : ahora) {
+function redibujar(poses = fase === 'edicion' ? undefined : ahora, matrices: ActualizacionMatrices = 'inmediata') {
   presentacionPrevia.cancelar()
   const marca = document.querySelector<HTMLElement>('#inicio-trazo')!
   marca.hidden = !inicioFila || fase !== 'edicion' || herramienta !== 'fila'
@@ -408,7 +408,7 @@ function redibujar(poses = fase === 'edicion' ? undefined : ahora) {
     marca.classList.toggle('invalido', !!motivo && !gesto?.resultadoTrazo?.piezas.length)
   }
   if (!mesa || !editor || !cargado) return
-  mesa.dibujar(editor.armado.piezas, fase === 'edicion' ? editor.seleccion : null, previas, motivo, poses, editor.armado.conexiones)
+  mesa.dibujar(editor.armado.piezas, fase === 'edicion' ? editor.seleccion : null, previas, motivo, poses, editor.armado.conexiones, matrices)
 }
 function indicador(x?: number, y?: number) {
   const el = document.querySelector<HTMLElement>('#indicador')
@@ -1916,7 +1916,8 @@ function actualizarFotograma(t: number) {
       return !cayoMeta && !intento.result
     })
     if (!sim.result) sonido.rodar(sim.rodaduras, paneo)
-    redibujar(sim.result || cayoMeta ? ahora : interpolacion.actualizar(antes, ahora, Math.min(1, acumulador / perfil.paso)))
+    const poses = sim.result || cayoMeta ? ahora : interpolacion.actualizar(antes, ahora, Math.min(1, acumulador / perfil.paso))
+    redibujar(poses, 'alRenderizar')
     if (victoria) mesa.actualizarReflejo(t, document.documentElement.dataset.reducido === 'true', !!sim.result)
     espacio?.render(t)
     if (modoQA && !relojControlado) frames.push(performance.now() - inicioReal)
