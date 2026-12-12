@@ -29,6 +29,10 @@ export function crearPlan(rutas) {
     agregar('transversal o sin clasificación', [], [], true)
     p.unitariasTodas = p.navegadorTodos = p.modelos = p.tiposRender = p.politica = p.compilar = true
   }
+  const interfazRender = () => {
+    agregar('interfaz y render', unit(['camara', 'fondo', 'portada', 'render', 'render-inicio', 'aprobacion', 'nogal', 'render-puntos']), browser(['apariencia', 'navegacion', 'visuales']))
+    p.tiposRender = true
+  }
   const nivel = id => {
     const referencias = niveles[id]
     if (!referencias) return amplia()
@@ -62,6 +66,12 @@ export function crearPlan(rutas) {
     if (id === 'subibaja') { u.add('qa/causalidad-balancin.test.ts'); b.add('qa/e2e/causalidad.spec.ts') }
   }
   for (const f of p.archivos) {
+    // ui.ts e index.html consumen estos dos archivos en producción.
+    if (/^docs\/arte\/marca\/(firma|simbolo)\.svg$/.test(f)) {
+      interfazRender()
+      b.add('qa/e2e/portada.spec.ts')
+      continue
+    }
     if (/^(docs\/|qa\/soluciones\/)|\.md$/.test(f) || /^\.codex\/agents\/[^/]+\.toml$/.test(f)) {
       categorias.add('documentación e instrucciones'); continue
     }
@@ -78,7 +88,9 @@ export function crearPlan(rutas) {
       const id = Object.entries(niveles).flatMap(([id, refs]) => refs.map(ref => ({id, ref})))
         .filter(({ref}) => nombre === ref || nombre.startsWith(ref + '-'))
         .sort((a, b) => b.ref.length - a.ref.length)[0]?.id
-      nivel(id); continue
+      nivel(id)
+      if (f === 'qa/fixtures/vuelta.json') interfazRender() // src/render/sondeo.ts
+      continue
     }
     const modulo = /^src\/(.+)\.ts$/.exec(f)?.[1]
     if (f === 'src/tendidos-campana.json' || f === 'art/bake_tendidos.mjs') {
@@ -106,7 +118,8 @@ export function crearPlan(rutas) {
     if (/^(almacen|esquema-almacen|datos-perfil|soluciones|vista-soluciones|guardado.*|estado-guardado|claves|progreso|desbloqueos|sellos|favoritos|descargas|biblioteca.*|vista-biblioteca|desafios.*|certificacion|ui-desafios)$/.test(modulo)) {
       agregar('persistencia y progreso', unit(['guardado', 'soluciones', 'favoritos', 'desafios', 'validacion-worker']), browser(['persistencia', 'soluciones', 'recuperacion', 'desafios', 'causalidad']), true); continue
     }
-    if (/^(audio|musica|victoria)$/.test(modulo) || /^public\/audio\//.test(f)) {
+    if (/^(audio|musica|victoria)$/.test(modulo) || /^public\/(audio|music)\//.test(f)) {
+      if (f.startsWith('public/music/')) interfazRender()
       agregar('audio y victoria', [], browser(['audio', 'victoria', 'causalidad']), true); continue
     }
     if (/^(camara|gestos-camara)$/.test(modulo)) {
@@ -120,8 +133,7 @@ export function crearPlan(rutas) {
       agregar('reloj y presentación', unit(['reloj']), browser(['prueba-edicion', 'audio', 'victoria']), true); continue
     }
     if (/^(ui|fondo|portada|scene|scene-debug|modelos|render\/.*)$/.test(modulo) || f === 'src/style.css' || f === 'index.html' || /^render\//.test(f) || /^public\//.test(f) || f === 'src/data/portada.json') {
-      agregar('interfaz y render', unit(['camara', 'fondo', 'portada', 'render', 'render-inicio', 'aprobacion', 'nogal', 'render-puntos']), browser(['apariencia', 'navegacion', 'visuales']))
-      p.tiposRender = true
+      interfazRender()
       if (/^public\/(models|modelos)\//.test(f)) p.modelos = true
       continue
     }

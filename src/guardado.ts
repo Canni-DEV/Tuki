@@ -5,6 +5,7 @@ export class Guardados {
   error?: unknown
   constructor(private cambio: () => void) {}
   get pendiente() { return this.pendientes.size > 0 }
+  tienePendiente(clave: object) { return this.pendientes.has(clave) }
   agregar(clave: object, guardar: () => Promise<void>, exportar: () => void) {
     this.pendientes.set(clave, { guardar, exportar })
     this.cambio()

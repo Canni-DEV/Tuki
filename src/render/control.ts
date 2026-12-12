@@ -117,10 +117,10 @@ export class ControlVisual {
       abort.signal.throwIfAborted()
       if(generation!==this.generation||!this.session)return false
       this.space.renderAlternativo=()=>this.draw()
-      this.space.calentarAlternativo=async (scene,camera)=>{
+      this.space.calentarAlternativo=async (scene,camera,vigente)=>{
         try {
           const frame=this.presentation.capture(scene,camera,this.space.width,this.space.height,this.space.oscuro)
-          await session.calentarDestino(frame)
+          await session.calentarDestino(frame, vigente)
         } catch (error) {
           if (generation===this.generation) this.fail(String(error))
         }

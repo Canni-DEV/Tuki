@@ -55,15 +55,25 @@ export function mostrarHistorial(desafio?: DesafioDelHistorial): Promise<void> {
   const lista = d.querySelector<HTMLElement>('.soluciones-lista')!
   cerrar.onclick = () => d.close()
   d.showModal()
-  let lectura = 0, viendo = false, pendiente = false
+  let viendo = false, pendiente = false, leyendo = false
+  const ocupada = () => viendo || lista.querySelector('[aria-expanded=true]')
+
+  function solicitarActualizacion() {
+    if (pendiente) return
+    pendiente = true
+    queueMicrotask(actualizar)
+  }
 
   async function actualizar() {
-    const turno = ++lectura
+    if (!pendiente || leyendo || !d.open || ocupada()) return
+    pendiente = false
+    leyendo = true
     try {
       const entradas = await listarSoluciones(desafio?.origen)
-      if (!d.open || turno !== lectura) return
-      if (viendo || lista.querySelector('[aria-expanded=true]')) { pendiente = true; return }
-      pendiente = false
+      // Un aviso durante la lectura invalida el resultado. El menú o el visor
+      // también pudieron abrirse mientras IndexedDB respondía.
+      if (!d.open || pendiente) return
+      if (ocupada()) { pendiente = true; return }
       const foco = document.activeElement as HTMLElement | null
       const id = foco?.closest('article')?.dataset.id
       const posicion = lista.scrollTop
@@ -78,24 +88,29 @@ export function mostrarHistorial(desafio?: DesafioDelHistorial): Promise<void> {
       estado.textContent = entradas.length ? '' : desafio
         ? 'Todavía no guardaste una solución para ' + desafio.nombre + '.' : 'Todavía no hay soluciones guardadas.'
     } catch {
-      if (d.open && turno === lectura) estado.textContent = 'No se pudo leer el historial.'
+      if (d.open && !pendiente) estado.textContent = 'No se pudo leer el historial.'
+    } finally {
+      leyendo = false
+      if (pendiente) void actualizar()
     }
   }
 
   function ficha(s: Solucion) {
+    // Los manejadores de la fila solo necesitan estos datos del armado guardado.
+    const { id, nombre } = s
     const item = document.createElement('article')
-    item.dataset.id = s.id
+    item.dataset.id = id
     const categoria = s.origen.startsWith('campana/') ? 'Campaña' : 'Taller'
     const fecha = new Date(s.fecha)
     const piezas = s.armado.piezas.length
     item.innerHTML = '<div class="solucion-datos">' + (desafio ? '' : '<p>' + categoria + ' · ' + html(s.desafio) + '</p>') +
-      '<h3>' + html(s.nombre) + '</h3><p>' + piezas + (piezas === 1 ? ' pieza' : ' piezas') + ' · ' +
+      '<h3>' + html(nombre) + '</h3><p>' + piezas + (piezas === 1 ? ' pieza' : ' piezas') + ' · ' +
       '<time datetime="' + fecha.toISOString() + '">' + fechaCorta(fecha) + '</time></p></div>'
     const acciones = document.createElement('div'), extras = document.createElement('div')
     acciones.className = 'solucion-acciones'; extras.className = 'solucion-gestion'; extras.hidden = true
     const revisar = boton('Revisar', () => {
       viendo = true
-      abrirVisor(s.id, s.nombre).addEventListener('close', () => {
+      abrirVisor(id, nombre).addEventListener('close', () => {
         viendo = false
         revisar.focus({ preventScroll: true })
         if (pendiente) void actualizar()
@@ -113,7 +128,7 @@ export function mostrarHistorial(desafio?: DesafioDelHistorial): Promise<void> {
     })
     opciones.className = 'icon solucion-opciones'; opciones.innerHTML = ico('mas')
     opciones.setAttribute('aria-expanded', 'false')
-    opciones.setAttribute('aria-label', 'Más opciones de ' + s.nombre)
+    opciones.setAttribute('aria-label', 'Más opciones de ' + nombre)
     opciones.title = 'Más opciones'
     acciones.append(revisar, opciones); item.append(acciones, extras)
 
@@ -121,37 +136,36 @@ export function mostrarHistorial(desafio?: DesafioDelHistorial): Promise<void> {
       extras.hidden = true
       opciones.setAttribute('aria-expanded','false')
       opciones.focus({ preventScroll: true })
-      if (pendiente) void actualizar()
+      // Al pasar de una fila a otra, dejar que termine de abrirse el otro menú.
+      if (pendiente) queueMicrotask(actualizar)
     }
-    async function guardar(nombre: string | null) {
+    async function guardar(nuevoNombre: string | null) {
       try {
-        await editarSolucion(s.id, nombre)
-        extras.hidden = true
-        opciones.setAttribute('aria-expanded','false')
-        opciones.focus({ preventScroll: true })
-        await actualizar()
+        await editarSolucion(id, nuevoNombre)
+        // editarSolucion ya avisó del cambio al confirmar la transacción.
+        if (d.open && !extras.hidden) plegar()
       } catch { estado.textContent = 'No se pudo guardar el cambio. Volvé a intentar.' }
     }
     function renombrar() {
       const form = document.createElement('form'), input = document.createElement('input')
-      input.value = s.nombre; input.maxLength = 80; input.required = true; input.setAttribute('aria-label','Nombre de la solución')
+      input.value = nombre; input.maxLength = 80; input.required = true; input.setAttribute('aria-label','Nombre de la solución')
       const submit = document.createElement('button'); submit.textContent = 'Guardar'
       form.append(input, submit, boton('Cancelar', plegar))
       form.onsubmit = e => { e.preventDefault(); if (input.value.trim()) void guardar(input.value.trim()) }
       extras.replaceChildren(form); input.focus(); input.select()
     }
     function confirmarBorrado() {
-      const pregunta = document.createElement('p'); pregunta.textContent = '¿Borrar «' + s.nombre + '»?'
+      const pregunta = document.createElement('p'); pregunta.textContent = '¿Borrar «' + nombre + '»?'
       const cancelar = boton('Cancelar', plegar)
       extras.replaceChildren(pregunta, cancelar, boton('Confirmar borrado', () => void guardar(null)))
       cancelar.focus()
     }
     return item
   }
-  almacen.addEventListener('cambio', actualizar)
-  void actualizar()
+  almacen.addEventListener('cambio', solicitarActualizacion)
+  solicitarActualizacion()
   return new Promise(resolve => d.addEventListener('close', () => {
-    almacen.removeEventListener('cambio', actualizar)
+    almacen.removeEventListener('cambio', solicitarActualizacion)
     resolve()
   }, { once: true }))
 }

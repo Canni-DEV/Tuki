@@ -1,4 +1,5 @@
 import { abrirRevision, expect, test } from './entorno'
+import { readFile } from 'node:fs/promises'
 import type { Creacion } from '../../src/taller'
 import type { Biblioteca } from '../../src/biblioteca'
 import type { BibliotecaDesafios } from '../../src/biblioteca-desafios'
@@ -13,11 +14,63 @@ declare global {
   interface Window {
     tukiRevision: { almacen: Almacen; mesas(): Biblioteca; desafios(): BibliotecaDesafios }
     pruebaMesa: { biblioteca: Biblioteca; entrada: Creacion }
+    lecturasIndice(): number
   }
 }
 const mesa = () => ({ esquema: 'tuki' as const, tipo: 'mesa' as const, version: 1 as const, formatoMesa: 'clasica' as const, ordenFisico: 'geometria' as const, nombre: 'Guardado', perfilFisico: perfil.id, conexiones: [], piezas: [
   { id: 'libro', tipo: 'libro' as const, apoyo: 'tablero', posicion: [0, 0, 0] as [number, number, number], giroY: 0 },
 ] })
+
+test('las mesas y los desafíos comparten una lectura del índice por apertura del Taller', async ({ page }) => {
+  await page.addInitScript(() => window.tukiPrueba.sembrar({ completados: ['recta'], audio: false, movimiento: 'reducido' }))
+  await abrirRevision(page)
+  await page.evaluate(async doc => {
+    const { almacen, mesas } = window.tukiRevision
+    await mesas().guardar(doc)
+    const listar = almacen.listar.bind(almacen)
+    let lecturas = 0
+    almacen.listar = () => { lecturas++; return listar() }
+    window.lecturasIndice = () => lecturas
+  }, mesa())
+  const lecturas = () => page.evaluate(() => window.lecturasIndice())
+  await page.getByRole('button', { name: 'Taller libre', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Mis desafíos' })).toBeVisible()
+  expect(await lecturas()).toBe(1)
+  await page.getByRole('button', { name: 'Abrir mesa' }).click()
+  await page.getByRole('button', { name: 'Volver a mis mesas' }).click()
+  await expect(page.getByRole('heading', { name: 'Mis desafíos' })).toBeVisible()
+  expect(await lecturas()).toBe(2)
+})
+
+test('duplicar una mesa con nombre largo conserva el original y permite reabrir y exportar la copia', async ({ page }) => {
+  await page.addInitScript(() => window.tukiPrueba.sembrar({ completados: ['recta'], audio: false, movimiento: 'reducido' }))
+  await abrirRevision(page)
+  const inicio = 'a'.repeat(70)
+  const original = await page.evaluate(doc => window.tukiRevision.mesas().guardar(doc),
+    { ...mesa(), nombre: inicio + '🧩' + 'b'.repeat(8) })
+  const nombre = 'Copia de ' + inicio
+  await page.getByRole('button', { name: 'Taller libre', exact: true }).click()
+  await page.getByRole('button', { name: 'Opciones de mesa' }).click()
+  await page.getByRole('button', { name: 'Duplicar', exact: true }).click()
+  await expect(page.getByRole('heading', { name: nombre, exact: true })).toBeVisible()
+
+  await page.reload()
+  await page.getByRole('button', { name: 'Taller libre', exact: true }).click()
+  await expect(page.locator('[data-creacion]')).toHaveCount(2)
+  await expect(page.getByRole('button', { name: original.mesa.nombre, exact: true })).toHaveAttribute('data-creacion', original.id)
+  const copia = page.getByRole('button', { name: nombre, exact: true })
+  await expect(copia).not.toHaveAttribute('data-creacion', original.id)
+  await copia.click()
+  await expect(page.getByRole('heading', { name: nombre, exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Abrir mesa', exact: true }).click()
+  await expect(page.getByRole('heading', { name: nombre, exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Más acciones' }).click()
+  const descarga = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Exportar mesa' }).click()
+  const archivo = await descarga
+  const exportada = JSON.parse(await readFile(await archivo.path(), 'utf8'))
+  expect(exportada).toEqual({ ...original.mesa, nombre })
+})
 
 test('dos pestañas conservan ambas ediciones y rechazan un borrado desactualizado', async ({ page, context }) => {
   await abrirRevision(page)
@@ -93,14 +146,41 @@ test('una mesa sigue listada después de un fallo temporal del worker y se puede
   expect(resultado.reintentada.mesa.piezas).toHaveLength(1)
 })
 
-test('guardar un intento nunca restaura el nombre anterior; otra revisión se recupera separadamente', async ({ page }) => {
-  await abrirRevision(page)
+function desafioConIntento() {
   const doc: DocumentoDesafio = { esquema: 'tuki', tipo: 'desafio', version: 1, id: crypto.randomUUID(), revision: 1,
     estado: 'borrador', nombre: 'Original', motivo: '', formatoMesa: 'compacta', perfilFisico: perfil.id, catalogo: 'escenario-1',
     ordenFisico: 'geometria', empujon: { pieza: 'inicio', impulsoLocal: [0,0,.003], puntoLocal: [0,.04,0] },
     instalados: recta.objetos as PiezaColocada[], inventario: inventario({domino:solucion.armado.piezas.length}), permiteCableado: false,
     conexionesInstaladas: [], secuencias: [], solucion: { piezas: solucion.armado.piezas as PiezaColocada[], conexiones: [] } }
   const armado: Armado = { nivel: 'taller', revision: doc.revision, perfilFisico: perfil.id, piezas: doc.solucion.piezas, conexiones: [], saldo: inventario() }
+  return { doc, armado }
+}
+
+test('una sesión sigue pudiendo guardar tras abrir otros desafíos y refrescar la biblioteca', async ({ page }) => {
+  await abrirRevision(page)
+  const { doc, armado } = desafioConIntento()
+  const resultado = await page.evaluate(async ({ doc, armado }) => {
+    const retos = window.tukiRevision.desafios()
+    const activo = await retos.guardar(doc)
+    const otro = await retos.guardar({ ...doc, id: crypto.randomUUID(), nombre: 'Otro' })
+    await retos.cargar(otro.id)
+    await retos.abrir()
+    const guardado = await retos.guardarIntento(activo.id, activo.referencia, armado)
+    const reabierto = await retos.cargar(activo.id)
+    const ajeno = await retos.cargar(otro.id)
+    await retos.borrar(otro)
+    return { mismo: guardado.id === activo.id, intento: reabierto.intento,
+      intentoAjeno: ajeno.intento, listado: [...retos.listado.keys()], activo: activo.id }
+  }, { doc, armado })
+  expect(resultado.mismo).toBe(true)
+  expect(resultado.intento).toEqual(armado)
+  expect(resultado.intentoAjeno).toBeUndefined()
+  expect(resultado.listado).toEqual([resultado.activo])
+})
+
+test('guardar un intento nunca restaura el nombre anterior; otra revisión se recupera separadamente', async ({ page }) => {
+  await abrirRevision(page)
+  const { doc, armado } = desafioConIntento()
   const resultado = await page.evaluate(async ({ doc, armado }) => {
     const autor = window.tukiRevision.desafios(), jugador = window.tukiRevision.desafios()
     const original = await autor.guardar(doc), partida = await jugador.cargar(original.id)

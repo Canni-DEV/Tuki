@@ -118,6 +118,8 @@ export interface PiezaColocada<T extends TipoColocable = TipoColocable> extends 
   configuracion?: Extract<ConfiguracionDispositivo, { clase: T }>
 }
 export interface Conexion { mando: string; receptor: string }
+// Los identificadores de las piezas no admiten la barra que separa los extremos.
+export const claveConexion = ({ mando, receptor }: Conexion) => mando + '/' + receptor
 export interface Secuencia { receptor: string; mandos: string[] }
 export function secuenciasValidas(reglas: Secuencia[], cables: Conexion[]) {
   if (!Array.isArray(reglas)) return false

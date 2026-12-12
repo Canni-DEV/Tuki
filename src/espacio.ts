@@ -12,7 +12,7 @@ import { acotarVista, altoPerspectiva, campoVertical, configurarCamara, distanci
 
 export type Encuadre = 'inicio' | 'seleccion' | 'juego'
 type Estacion = IdNivel | 'inicio'
-type Parada = { id: Estacion; grupo: THREE.Group; mesa?: Mesa }
+type Parada = { id: Estacion; grupo: THREE.Group; mesa?: Mesa; precargaInterrumpida?: boolean }
 type Viaje = { desde: Vista; hasta: Vista; inicio: number; duracion: number; arco: number; fin: () => void }
 const rad = THREE.MathUtils.degToRad
 const alturaSuelo = -.151
@@ -126,7 +126,7 @@ export class Espacio {
   private sucia = true
   /** An isolated renderer may consume the view; simulation and camera stay here. */
   renderAlternativo?: (scene: THREE.Scene, camera: CamaraJuego, t: number) => void
-  calentarAlternativo?: (escena: THREE.Scene, camara: CamaraJuego) => Promise<void>
+  calentarAlternativo?: (escena: THREE.Scene, camara: CamaraJuego, vigente: () => boolean) => Promise<void>
   perfilMiniaturas: PerfilMiniaturas = 'actual'
   get entradaTerminada() { return this.finCaida }
   get enTransicion() { return this.preparandoViaje || !!this.viaje }
@@ -230,6 +230,12 @@ export class Espacio {
 
   cancelarViaje() {
     this.solicitud++
+    if (this.preparandoViaje && this.calentarAlternativo && this.actual) {
+      // El destino aún no se mostró. Evitar un dibujo completo de la mesa
+      // descartada mientras se buscan los datos de la siguiente selección.
+      this.actual.precargaInterrumpida = true
+      this.sucia = false
+    }
     this.preparandoViaje = false
     this.viaje?.fin()
     this.viaje = undefined
@@ -258,7 +264,7 @@ export class Espacio {
       guardada.aplicarApariencia(this.noche)
     }
     const mesa = existente?.mesa ?? guardada ?? (nivel && modulo ? new modulo.Mesa(this, nivel) : undefined)
-    const destino = existente ?? (mesa ? { id, mesa, grupo: mesa.grupo } : await this.prepararPortada())
+    const destino: Parada = existente ?? (mesa ? { id, mesa, grupo: mesa.grupo } : await this.prepararPortada())
     const edicion = modo === 'juego' && !this.esVisor
     try {
       await mesa?.preparar(armado?.piezas ?? [], edicion, () => solicitud === this.solicitud)
@@ -313,7 +319,8 @@ export class Espacio {
     this.aplicar(this.lista ? desde : hasta)
     this.scene.updateMatrixWorld(true)
     // A viewer opens directly at its final camera. Only navigation needs an offscreen rehearsal.
-    if (!this.esVisor && mesa && !this.contextoPerdido && !this.pausasAnimacion.size && (!existente || modo === 'juego')) {
+    if (!this.esVisor && mesa && !this.contextoPerdido && !this.pausasAnimacion.size &&
+        (!existente || destino.precargaInterrumpida || modo === 'juego')) {
       this.preparandoViaje = true
       try {
         await this.calentarDestino(hasta, edicion ? mesa.muestrasDeEdicion() : undefined)
@@ -321,6 +328,7 @@ export class Espacio {
         if (solicitud === this.solicitud) this.preparandoViaje = false
       }
       if (solicitud !== this.solicitud) return
+      destino.precargaInterrumpida = false
     }
     if (!this.esVisor && this.lista && !reducido() && !this.pausasAnimacion.size) {
       await new Promise<void>(fin => {
@@ -350,7 +358,10 @@ export class Espacio {
     }
     const anterior = this.renderer.getRenderTarget()
     try {
-      if (this.calentarAlternativo) return this.calentarAlternativo(this.scene, camera)
+      if (this.calentarAlternativo) {
+        const solicitud = this.solicitud
+        return this.calentarAlternativo(this.scene, camera, () => solicitud === this.solicitud)
+      }
       // Compile for the canvas too: Three uses a different tone mapping on render targets.
       this.renderer.compile(this.scene, camera)
       const target = this.destinoOculto ??= new THREE.WebGLRenderTarget(96, 96)
@@ -611,9 +622,15 @@ export class Espacio {
       this.invalidar()
     }
     if (this.sucia) {
-      if (this.renderAlternativo) this.renderAlternativo(this.scene, this.camera, t)
-      else this.renderer.render(this.scene, this.camera)
+      // Una vuelta a Default durante el dibujo puede pedir otro cuadro.
       this.sucia = false
+      try {
+        if (this.renderAlternativo) this.renderAlternativo(this.scene, this.camera, t)
+        else this.renderer.render(this.scene, this.camera)
+      } catch (error) {
+        this.invalidar()
+        throw error
+      }
     }
     // Present the exact arrival pose before retiring the departure, even if
     // the preceding animation frame was still in the middle of the trip.

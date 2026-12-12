@@ -1,5 +1,17 @@
 import { formatosMesa, inventario, limitePiezasTaller, perfil, tipos, type FormatoMesa, type Nivel } from './types'
 
+export const limiteNombreMesa = 80
+
+export function nombreCopiaMesa(nombre: string) {
+  let copia = 'Copia de '
+  // maxlength cuenta unidades UTF-16. Recorrer por carácter evita cortar un par sustituto.
+  for (const caracter of nombre) {
+    if (copia.length + caracter.length > limiteNombreMesa) break
+    copia += caracter
+  }
+  return copia
+}
+
 export function baseMesa(nombre: string, formato: FormatoMesa = 'clasica'): Nivel {
   const { ancho, fondo } = formatosMesa[formato]
   const saldo = inventario()

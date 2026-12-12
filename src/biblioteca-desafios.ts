@@ -14,11 +14,11 @@ const resumen = (c: Contenido): Omit<Resumen, 'id' | 'revisionGuardado'> => ({ c
 
 export class BibliotecaDesafios {
   readonly listado = new Map<string, Resumen>()
-  readonly entradas = new Map<string, DesafioGuardado>()
   readonly completados = new Set<string>()
-  private referencias = new WeakMap<object, { registro: Registro<Contenido>; revisionIntento: number }>()
-  async abrir() {
-    const [indice, victorias] = await Promise.all([almacen.listar(), almacen.victorias()])
+  // La sesión y las escrituras pendientes mantienen vivo el registro mientras usan su referencia.
+  private readonly referencias = new WeakMap<object, { registro: Registro<Contenido>; revisionIntento: number }>()
+  async abrir(lectura = almacen.listar()) {
+    const [indice, victorias] = await Promise.all([lectura, almacen.victorias()])
     this.listado.clear()
     for (const r of indice) if (r.clase === 'desafio') this.listado.set(r.id, r)
     this.completados.clear(); for (const key of victorias) this.completados.add(key)
@@ -26,10 +26,8 @@ export class BibliotecaDesafios {
   private recordar(registro: Registro<Contenido>, revisionIntento: number, intento?: Armado) {
     const referencia = {}
     this.referencias.set(referencia, { registro, revisionIntento })
-    const entry = { id: registro.id, revisionGuardado: registro.revisionGuardado, documento: registro.valor.documento,
+    return { id: registro.id, revisionGuardado: registro.revisionGuardado, documento: registro.valor.documento,
       propio: registro.valor.propio, intento, referencia, recuperada: registro.recuperada }
-    this.entradas.set(entry.id, entry)
-    return entry
   }
   async cargar(id: string) {
     const [registro, intento] = await Promise.all([
@@ -68,6 +66,6 @@ export class BibliotecaDesafios {
   resuelto(d: DocumentoDesafio) { return this.completados.has(claveVictoria(d)) }
   async borrar(entry: Pick<DesafioGuardado, 'id' | 'revisionGuardado'>) {
     await almacen.borrar(entry.id, entry.revisionGuardado)
-    this.entradas.delete(entry.id); this.listado.delete(entry.id)
+    this.listado.delete(entry.id)
   }
 }

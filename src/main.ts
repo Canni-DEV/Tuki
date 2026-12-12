@@ -3,7 +3,7 @@ import { configurable } from './dispositivos'
 import './style.css'
 import { EntradaPorCuadro, Interpolacion, PresentacionPrevia } from './presentacion'
 import type { ResultadoTrazo, SesionTrazo } from './trazado'
-import type { Mesa } from './scene'
+import type { ActualizacionMatrices, Mesa } from './scene'
 import { Espacio, type Encuadre } from './espacio'
 import { conectarCamara } from './gestos-camara'
 import type { ModoCamara } from './camara'
@@ -33,6 +33,7 @@ import {
 } from './types'
 import { comprobarEnWorker } from './validacion-taller'
 import type { Creacion } from './taller'
+import { limiteNombreMesa, nombreCopiaMesa } from './mesas'
 import { permiteTipo } from './desbloqueos'
 import { piezas as catalogo } from './types'
 import { Biblioteca } from './biblioteca'
@@ -395,7 +396,7 @@ function libre(n: Nivel) {
 }
 const presentacionPrevia = new PresentacionPrevia()
 const entradaTrazo = new EntradaPorCuadro<PointerEvent>()
-function redibujar(poses = fase === 'edicion' ? undefined : ahora) {
+function redibujar(poses = fase === 'edicion' ? undefined : ahora, matrices: ActualizacionMatrices = 'inmediata') {
   presentacionPrevia.cancelar()
   const marca = document.querySelector<HTMLElement>('#inicio-trazo')!
   marca.hidden = !inicioFila || fase !== 'edicion' || herramienta !== 'fila'
@@ -407,7 +408,7 @@ function redibujar(poses = fase === 'edicion' ? undefined : ahora) {
     marca.classList.toggle('invalido', !!motivo && !gesto?.resultadoTrazo?.piezas.length)
   }
   if (!mesa || !editor || !cargado) return
-  mesa.dibujar(editor.armado.piezas, fase === 'edicion' ? editor.seleccion : null, previas, motivo, poses, editor.armado.conexiones)
+  mesa.dibujar(editor.armado.piezas, fase === 'edicion' ? editor.seleccion : null, previas, motivo, poses, editor.armado.conexiones, matrices)
 }
 function indicador(x?: number, y?: number) {
   const el = document.querySelector<HTMLElement>('#indicador')
@@ -460,7 +461,8 @@ async function verBiblioteca(id = mesaElegida) {
   creacion = undefined
   fase = 'seleccion'
   try {
-    await Promise.all([biblioteca.abrir(), retos.abrir()])
+    const indice = almacen.listar()
+    await Promise.all([biblioteca.abrir(indice), retos.abrir(indice)])
   } catch (error) {
     if (solicitud === token) aviso('El guardado local no está disponible. Podés trabajar en esta sesión y exportar tus mesas.')
   }
@@ -587,12 +589,12 @@ async function duplicarMesa(id: string) {
     const entry = await biblioteca.cargar(id)
     if (solicitud !== token || faltantes(entry.mesa, preferencias.completados).length) return
     dialog.close()
-    const copia = await biblioteca.guardar({ ...entry.mesa, nombre: 'Copia de ' + entry.mesa.nombre.slice(0, 72) })
+    const copia = await biblioteca.guardar({ ...entry.mesa, nombre: nombreCopiaMesa(entry.mesa.nombre) })
     if (solicitud === token) await abrirCreacion(copia)
   } finally { copiandoMesa = false; bibliotecaCambio() }
 }
 function nombrarMesa() {
-  dialog.innerHTML = '<form><h2>Nueva mesa</h2><label>Nombre de la mesa <input required maxlength="80" id="nombre-mesa" autofocus></label><label>Formato<select id="formato-mesa">' + Object.entries(formatosMesa).map(([id,m])=>'<option value="'+id+'"'+(id==='clasica'?' selected':'')+'>'+m.nombre+'</option>').join('') + '</select></label><div class="edit-tools">' +
+  dialog.innerHTML = '<form><h2>Nueva mesa</h2><label>Nombre de la mesa <input required maxlength="' + limiteNombreMesa + '" id="nombre-mesa" autofocus></label><label>Formato<select id="formato-mesa">' + Object.entries(formatosMesa).map(([id,m])=>'<option value="'+id+'"'+(id==='clasica'?' selected':'')+'>'+m.nombre+'</option>').join('') + '</select></label><div class="edit-tools">' +
     button('cerrar', 'Cancelar') + '<button type="submit" class="primary">Crear mesa</button></div></form>'
   const form = dialog.querySelector('form')!
   const crear = form.querySelector<HTMLButtonElement>('button[type=submit]')!
@@ -674,7 +676,9 @@ async function entrarEnPartida(n: Nivel, interno: boolean) {
     const elegido = opciones.length > 1 ? await elegirBorrador(opciones, n) : opciones[0]
     if (local !== token) return
     const actual = activo && sesionesCampana.get(activo)
-    if (!activo || elegido && (elegido.id !== actual?.id || elegido.revisionGuardado !== actual.revision) && !guardados.pendiente) {
+    const cambiosLocales = actual && guardados.tienePendiente(actual)
+    const otroBorrador = elegido && (elegido.id !== actual?.id || elegido.revisionGuardado !== actual.revision)
+    if (!activo || otroBorrador && !cambiosLocales) {
       activo = new Editor(n)
       let id = elegido?.id ?? idBorrador(n), revision = elegido?.revisionGuardado ?? 0
       if (elegido) {
@@ -1136,7 +1140,7 @@ function conectarEdicion(canvas: HTMLCanvasElement) {
     indicador(ev.clientX, ev.clientY)
     redibujar()
   }
-  canvas.addEventListener('wheel', revisarVista, { passive: true })
+  // Rueda, órbita y gestos táctiles ya notifican el cambio tras mover la cámara.
   canvas.addEventListener('camaracambio', ev => {
     const p = (ev as CustomEvent<{ x: number; y: number }>).detail
     revisarVista({ clientX: p.x, clientY: p.y })
@@ -1157,7 +1161,7 @@ function conectarEdicion(canvas: HTMLCanvasElement) {
     const pieza: PiezaColocada = { id: '@inicio-fila', tipo: 'domino', posicion, apoyo: p?.apoyo ?? '', giroY }
     inicioFila = { pieza, tactil: esTactil }
     previas = [pieza]
-    motivo = p ? validarPieza(nivel, pieza, editor.armado.piezas) : mesa!.motivoPuntero
+    motivo = p ? p.error : mesa!.motivoPuntero
     return p ? pieza : undefined
   }
   refrescarInicioFila = () => {
@@ -1168,7 +1172,7 @@ function conectarEdicion(canvas: HTMLCanvasElement) {
   }
   const drop = (ev: PointerEvent, presentar = true) => {
     if (dialog.open || menuInventario?.bloqueaMesa || validando || fase !== 'edicion' || !cargado || !mesa) return
-    if (ev.buttons & 2) { revisarVista(ev); return }
+    if (ev.buttons & 2) return
     if (cableando) return
     const { clientX: x, clientY: y } = ev
     if (finOrbita && previas.length && finOrbita.x === x && finOrbita.y === y) return
@@ -1200,7 +1204,6 @@ function conectarEdicion(canvas: HTMLCanvasElement) {
       const ang = (Math.atan2(p[0] - o.posicion[0], p[2] - o.posicion[2]) * 180) / Math.PI
       const libre = (o.giroY + ang - gesto.angulo! + 360) % 360
       const nueva = { ...o, giroY: ev.shiftKey ? Math.round(libre / 15) * 15 : libre }
-      previas = [nueva]
       const move = editor.movimiento(nueva)
       previas = move.piezas
       motivo = move.error
@@ -1210,21 +1213,18 @@ function conectarEdicion(canvas: HTMLCanvasElement) {
       if (!t || (!gesto && ev.buttons)) return
       if (gesto?.tipo === 'mover' && Math.hypot(x - gesto.x, y - gesto.y) < 3 && !previas.length) return
       const giroY = o?.giroY ?? plantilla?.giroY ?? nivel.fijos.find(p => p.rol === 'inicio')?.giroY ?? 0
-      const configuracion = o?.configuracion ?? plantilla?.configuracion
-      const p = mesa.apuntar(x, y, t, o, giroY, o ? pieza => editor.movimiento(pieza).error : undefined, configuracion)
-      const pos = p?.posicion ?? mesa.superficiePunto(x, y, o?.posicion[1] ?? 0)
-      if (!pos) return
-      const nueva: PiezaColocada = {
-        id: o?.id ?? '@previa',
-        tipo: t,
-        ...(configuracion && { configuracion: structuredClone(configuracion) }),
-        apoyo: p?.apoyo ?? '',
-        posicion: pos,
-        giroY,
+      const configuracion = o?.configuracion ?? (plantilla?.configuracion && structuredClone(plantilla.configuracion))
+      const p = mesa.apuntar(x, y, t, o, giroY, o ? pieza => editor.movimiento(pieza) : undefined, configuracion)
+      if (p) {
+        previas = p.piezas
+        motivo = p.error
+      } else {
+        const posicion = mesa.superficiePunto(x, y, o?.posicion[1] ?? 0)
+        if (!posicion) return
+        previas = [{ id: o?.id ?? '@previa', tipo: t, ...(configuracion && { configuracion }),
+          apoyo: '', posicion, giroY }]
+        motivo = mesa.motivoPuntero
       }
-      previas = [nueva]
-      if (o && p) { const move = editor.movimiento(nueva); previas = move.piezas; motivo = move.error }
-      else motivo = p ? validarPieza(nivel, nueva, editor.armado.piezas) : mesa.motivoPuntero
     }
     if (presentar) presentacionPrevia.programar(() => { indicador(x, y); redibujar() })
   }
@@ -1916,7 +1916,8 @@ function actualizarFotograma(t: number) {
       return !cayoMeta && !intento.result
     })
     if (!sim.result) sonido.rodar(sim.rodaduras, paneo)
-    redibujar(sim.result || cayoMeta ? ahora : interpolacion.actualizar(antes, ahora, Math.min(1, acumulador / perfil.paso)))
+    const poses = sim.result || cayoMeta ? ahora : interpolacion.actualizar(antes, ahora, Math.min(1, acumulador / perfil.paso))
+    redibujar(poses, 'alRenderizar')
     if (victoria) mesa.actualizarReflejo(t, document.documentElement.dataset.reducido === 'true', !!sim.result)
     espacio?.render(t)
     if (modoQA && !relojControlado) frames.push(performance.now() - inicioReal)

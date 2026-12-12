@@ -8,7 +8,7 @@ import { objetosDeNivel, surfaceRect, vacio, conApoyos, ofreceApoyo } from './le
 import { bases, shapes } from './shapes'
 import {
   esMesaLibre, puedeCablear, objetosInstalados, medidasMesa,
-  pieceAsset, piezas as catalogo, inventario, apoyosDe, esMando, esReceptor, limitePiezasTaller, secuenciasValidas, type Secuencia, type Conexion,
+  pieceAsset, piezas as catalogo, inventario, apoyosDe, esMando, esReceptor, limitePiezasTaller, secuenciasValidas, claveConexion, type Secuencia, type Conexion,
   tipos,
   type Armado,
   type Nivel,
@@ -180,6 +180,16 @@ function colisionSobre(n: Nivel, p: PiezaColocada, otras: PiezaColocada[], detal
   }
   return null
 }
+/** Las piezas con algún apoyo fuera del grupo permanecen en su sitio. */
+export function familiaApoyada(piezas: PiezaColocada[], id: string) {
+  const familia = new Set([id])
+  for (let cantidad = -1; cantidad !== familia.size;) {
+    cantidad = familia.size
+    for (const p of piezas) if (apoyosDe(p).every(apoyo => familia.has(apoyo.split('/')[0]))) familia.add(p.id)
+  }
+  return familia
+}
+
 interface EstadoEdicion { armado: Armado; seleccion: string | null }
 
 export class Editor {
@@ -266,11 +276,7 @@ export class Editor {
     // the placed piece's real shape and configuration, including seating a ball.
     const { apoyo, posicion, giroY } = destino
     const p = { ...old, apoyo, posicion, giroY }
-    const family = new Set([p.id])
-    for (let count = -1; count !== family.size;) {
-      count = family.size
-      for (const child of actual) if (apoyosDe(child).every(id => family.has(id.split('/')[0]))) family.add(child.id)
-    }
+    const family = familiaApoyada(actual, p.id)
     if (family.has(p.apoyo.split('/')[0])) return { piezas: [p], error: 'Elegí otro apoyo' }
     const angle = (p.giroY - old.giroY) * Math.PI / 180
     const piezas = actual.filter(o => family.has(o.id)).map(o => {
@@ -416,15 +422,19 @@ export class Editor {
       if (fallo) throw new Error(fallo.pieza + ' · ' + fallo.mensaje)
     }
     const conexiones: Conexion[] = a.conexiones ?? []
+    if (!Array.isArray(conexiones)) throw new Error('Conexión inválida')
     if (!puedeCablear(n) && conexiones.length) throw new Error('Circuito instalado')
-    const pares = new Set<string>((n.instalacion?.conexiones ?? []).map(c => c.mando + '/' + c.receptor))
-    const conectables = [...objetosInstalados(n), ...piezas]
-    for (const { mando, receptor } of conexiones) {
-      const m = conectables.find(p => p.id === mando), r = conectables.find(p => p.id === receptor)
-      if (!m || !r || !esMando(m.tipo) || !esReceptor(r.tipo) || pares.has(mando + '/' + receptor)) throw new Error('Conexión inválida')
-      const config = configuracion(r)
-      if (config && 'modo' in config && config.modo !== 'cable') throw new Error('El receptor debe estar configurado por cable')
-      pares.add(mando + '/' + receptor)
+    if (conexiones.length) {
+      const pares = new Set((n.instalacion?.conexiones ?? []).map(claveConexion))
+      const conectables = new Map([...objetosInstalados(n), ...piezas].map(p => [p.id, p]))
+      for (const cable of conexiones) {
+        const m = conectables.get(cable.mando), r = conectables.get(cable.receptor)
+        const clave = claveConexion(cable)
+        if (!m || !r || !esMando(m.tipo) || !esReceptor(r.tipo) || pares.has(clave)) throw new Error('Conexión inválida')
+        const config = configuracion(r)
+        if (config && 'modo' in config && config.modo !== 'cable') throw new Error('El receptor debe estar configurado por cable')
+        pares.add(clave)
+      }
     }
     if (a.secuencias?.length && (!esMesaLibre(n) || !secuenciasValidas(a.secuencias, conexiones)))
       throw new Error('Secuencia inválida')

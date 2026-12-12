@@ -112,6 +112,36 @@ test('la rueda mantiene el punto bajo el cursor y los diálogos bloquean la cám
   expect((await estado(page)).vista).toEqual(vista)
 })
 
+test('la rueda y la órbita revisan la previa una vez por cambio de cámara', async ({ page }) => {
+  await cargar(page)
+  await page.getByRole('button', { name: 'Vista superior' }).click()
+  await page.locator('[data-tool=domino]').click()
+  const punto = await page.evaluate(() => window.tukiQA.proyectar([0, 0, 0]))
+  await page.mouse.move(punto.x, punto.y)
+  await expect(page.locator('#indicador')).toHaveText('Separá las piezas')
+  const antes = await estado(page)
+  const cambios = await page.evaluateHandle(() => {
+    const conteo = { camara: 0, mensajes: 0 }
+    document.querySelector('#mesa')!.addEventListener('camaracambio', () => conteo.camara++)
+    new MutationObserver(registros => {
+      for (const r of registros) if (r.addedNodes.length) conteo.mensajes++
+    }).observe(document.querySelector('#indicador')!, { childList: true })
+    return conteo
+  })
+  await zoom(page, -60)
+  await expect.poll(() => cambios.jsonValue()).toMatchObject({ camara: 1 })
+  const rueda = await cambios.jsonValue()
+  await page.mouse.down({ button: 'right' })
+  await page.mouse.move(punto.x + 12, punto.y + 4)
+  await page.mouse.up({ button: 'right' })
+  const orbita = await cambios.jsonValue()
+  expect(orbita.camara).toBeGreaterThan(rueda.camara)
+  expect([rueda.mensajes, orbita.mensajes]).toEqual([rueda.camara, orbita.camara])
+  expect((await estado(page)).previas).toEqual(antes.previas)
+  expect((await estado(page)).armado).toEqual(antes.armado)
+  await expect(page.locator('#indicador')).toHaveText('Separá las piezas')
+})
+
 test('navegar cancela un trazo provisional y una pérdida de foco no deja el arrastre activo', async ({ page }) => {
   await cargar(page)
   await page.getByRole('button', { name: 'Vista superior' }).click()

@@ -4,6 +4,7 @@ import { Editor, validarPieza } from '../src/editor'
 import { nivelPorId, surfaceRect } from '../src/levels'
 import { initPhysics, Simulation } from '../src/simulation'
 import { armadoDeMesa, faltantes, leerMesa, mesaNueva, nivelTaller } from '../src/taller'
+import { nombreCopiaMesa } from '../src/mesas'
 import type { Armado, IdNivel, PiezaColocada, TipoColocable, Vec3 } from '../src/types'
 import { readFileSync } from 'node:fs'
 
@@ -32,6 +33,17 @@ it('mueve una pila como una acción y restaura la pose ante una colisión', () =
   expect(editor.armado.piezas[2].giroY).toBe(90)
   editor.deshacer()
   expect(editor.armado).toEqual(antes)
+})
+
+it('la copia aprovecha el límite del nombre sin cortar un emoji ni ampliar el formato', () => {
+  for (const largo of [71, 72, 80]) {
+    const nombre = nombreCopiaMesa('a'.repeat(largo))
+    expect(nombre).toBe('Copia de ' + 'a'.repeat(71))
+    expect(leerMesa(mesaNueva(nombre)).nombre).toBe(nombre)
+  }
+  expect(nombreCopiaMesa('a'.repeat(69) + '🧩b')).toBe('Copia de ' + 'a'.repeat(69) + '🧩')
+  expect(nombreCopiaMesa('a'.repeat(70) + '🧩')).toBe('Copia de ' + 'a'.repeat(70))
+  expect(() => leerMesa(mesaNueva('a'.repeat(81)))).toThrow(/incompatible/)
 })
 
 it('valida extremos, apoyos y permisos también al importar una mesa', () => {

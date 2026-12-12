@@ -4,7 +4,7 @@ import { Mesa } from '../src/scene'
 import { surfaceRect } from '../src/levels'
 import { initPhysics } from '../src/simulation'
 import { nivelTaller } from '../src/taller'
-import type { Vec3 } from '../src/types'
+import type { PiezaColocada, Vec3 } from '../src/types'
 
 beforeAll(initPhysics)
 
@@ -35,7 +35,7 @@ function escenario(alturaPantalla: number) {
     lastPieces: [], pickables: new Map(), fixedOccluders: fijos, limitesModelo: new Map(),
     loaded: new Map([['funnel', solido('embudo', [.054, .048, .054], [0, .024, 0])]]),
   })
-  return (ojo: Vec3) => {
+  const apuntar = (ojo: Vec3) => {
     camera.position.fromArray(ojo)
     camera.up.set(0, ojo[2] ? 1 : 0, ojo[2] ? 0 : -1)
     camera.lookAt(0, 0, 0)
@@ -44,7 +44,30 @@ function escenario(alturaPantalla: number) {
     const visible = mesa.previaVisible({ tipo: 'embudo', id: 'previa', giroY: 0, apoyo: 'tablero', posicion: [0,0,0] })
     return { pose: mesa.apuntar(puntero.x, puntero.y, 'embudo', undefined, 0), motivo: mesa.motivoPuntero, visible }
   }
+  return Object.assign(apuntar, { mesa })
 }
+
+it('devuelve el movimiento validado del primer apoyo válido o el error del primero si fallan todos', () => {
+  const escenarioPrueba = escenario(0)
+  escenarioPrueba([0, .5, 0])
+  const { mesa } = escenarioPrueba
+  const tablero = mesa['surfaces'][0]
+  mesa['surfaces'].push({ ...tablero, id: 'alto/apoyo', objeto: 'alto', y: .02 })
+  const origen: PiezaColocada = { id: 'pieza', tipo: 'domino', posicion: [.14, 0, 0], apoyo: 'tablero', giroY: 0 }
+  const punto = mesa.proyectar([.1, 0, 0])
+  for (const valido of ['tablero', 'alto/apoyo', null]) {
+    const evaluadas: PiezaColocada[][] = []
+    const destino = mesa.apuntar(punto.x, punto.y, origen.tipo, origen, 0, p => {
+      const piezas = [p, { ...p, id: 'dependiente' }]
+      evaluadas.push(piezas)
+      return { piezas, error: p.apoyo === valido ? null : 'Error en ' + p.apoyo }
+    })
+    expect(evaluadas.map(ps => ps[0].apoyo)).toEqual(valido === 'tablero' ? ['tablero'] : ['tablero', 'alto/apoyo'])
+    expect(destino?.apoyo).toBe(valido ?? 'tablero')
+    expect(destino?.piezas).toBe(evaluadas[valido === 'alto/apoyo' ? 1 : 0])
+    expect(destino?.error).toBe(valido ? null : 'Error en tablero')
+  }
+})
 
 it('el rayo atraviesa el espacio entre las patas aunque la canaleta fija sea la primera intersección', () => {
   const apuntar = escenario(0)

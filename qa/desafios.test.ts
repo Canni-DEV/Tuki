@@ -17,6 +17,27 @@ function recta() {
   d.motivo = 'Ordenar fichas antes de guardar el juego.'
   return d
 }
+it('resuelve los extremos de 10.000 conexiones sin volver a recorrer las piezas por cada cable', () => {
+  const d = recta()
+  let lecturas = 0
+  const objeto = (tipo: 'boton' | 'puerta', i: number): PiezaColocada => ({
+    get id() { lecturas++; return tipo + i },
+    tipo, apoyo: 'tablero', posicion: [0, 0, 0], giroY: 0,
+  })
+  // Borrador sintáctico para leerDesafio. El ensayo de apoyos corresponde a la certificación.
+  d.instalados = Array.from({ length: 100 }, (_, i) => [objeto('boton', i), objeto('puerta', i)]).flat()
+  d.inventario = inventario()
+  d.solucion = { piezas: [], conexiones: [] }
+  d.conexionesInstaladas = Array.from({ length: 10_000 }, (_, i) => ({
+    mando: 'boton' + Math.floor(i / 100), receptor: 'puerta' + (i % 100), guias: [],
+  }))
+  const leido = leerDesafio(d)
+  expect(leido.conexionesInstaladas).toEqual(d.conexionesInstaladas)
+  expect(lecturas).toBeLessThan(d.conexionesInstaladas.length)
+  d.conexionesInstaladas[9999] = d.conexionesInstaladas[0]
+  expect(() => leerDesafio(d)).toThrow(/duplicada/)
+})
+
 it('certifica tres repeticiones, conserva el archivo y no acepta un escenario que gana solo',async()=>{
   const d=recta(), antes=structuredClone(d), certificado=await certificarDesafio(d)
   expect(d).toEqual(antes)

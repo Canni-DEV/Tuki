@@ -98,6 +98,41 @@ test('Calidad con GPU real conserva la salida si la precarga termina en el mismo
   expect(pixels).toEqual([[255, 0, 0, 255], [0, 255, 0, 255]])
 })
 
+test('Calidad con GPU real deja de enviar grupos al cancelar y permite reintentar la misma mesa', async ({ page, browserName }) => {
+  test.skip(process.env.TUKI_PERF !== '1' || browserName !== 'chromium', 'Requiere WebGPU de escritorio.')
+  await page.route('**/prueba-de-precarga', route => route.fulfill({ contentType: 'text/html', body: '<canvas></canvas>' }))
+  await page.goto('./prueba-de-precarga')
+  const controles = await page.evaluate(async () => {
+    const base = new URL('./fotorealista/', location.href)
+    const { create }: ModuloVisual = await import(new URL('runtime/index.js', base).href)
+    const session = await create({ canvas: document.querySelector('canvas')!, backend: 'webgpu', quality: 'alta',
+      resourceURL: new URL('recursos/', base).href, onFailure: reason => { throw Error(reason) } })
+    try {
+      // Los sprites no se agrupan por instancias. Esta mesa necesita varios cuadros de preparación.
+      const frame: CuadroVisual = {
+        width: 64, height: 64, dpr: 1, dark: false, lights: [],
+        camera: { type: 'orthographic', near: .01, far: 10, zoom: 1, left: -1, right: 1, top: 1, bottom: -1,
+          matrix: [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,1,1], projection: [] },
+        objects: Array.from({ length: 24 }, (_, i) => ({
+          id: String(i), type: 'Sprite', name: 'sello', piece: '', asset: '', renderOrder: 0,
+          castShadow: false, receiveShadow: false, matrix: [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1],
+          materials: [{ id: 'sello', type: 'SpriteMaterial', name: '', color: [1,1,1], emissive: [0,0,0],
+            roughness: 1, metalness: 0, opacity: 1, transparent: true, depthWrite: false, depthTest: true,
+            side: 0, blending: 1, toneMapped: false, vertexColors: false }],
+        })),
+      }
+      let cancelada = 0, reintento = 0, reutilizada = 0
+      await session.calentarDestino(frame, () => { cancelada++; return false })
+      await session.calentarDestino(frame, () => { reintento++; return true })
+      await session.calentarDestino(frame, () => { reutilizada++; return true })
+      return { cancelada, reintento, reutilizada }
+    } finally { session.dispose() }
+  })
+  expect(controles.cancelada).toBe(1)
+  expect(controles.reintento).toBeGreaterThan(controles.cancelada)
+  expect(controles.reutilizada).toBe(0)
+})
+
 test('una pestaña oculta aplaza la comprobación sin borrar la preferencia de otra pestaña',async({page})=>{
   await page.addInitScript(()=>{
     void window.tukiPrueba.sembrar({ visuales: 'fotorealista', movimiento: 'reducido', parcial: true })

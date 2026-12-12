@@ -1,4 +1,5 @@
 import { trayectoriaLanzador } from './trayectoria'
+import { configurable } from './dispositivos'
 import type { EstadoDispositivo } from './dispositivos-simulacion'
 import * as THREE from 'three'
 import { loadModel, instance, tableFrame } from './modelos'
@@ -11,13 +12,33 @@ import { initPhysics } from './simulation'
 import { contactosDePieza, admiteVoladizo } from './contactos'
 import { shapes, assemblies, partRotation, bases, escenario } from './shapes'
 import { diametroBaseLanzador } from './formas-dispositivos'
-import { validarPieza } from './editor'
+import { familiaApoyada, validarPieza } from './editor'
 import { crearSello } from './sellos'
 import { SuspiroVictoria, duracionVictoria } from './victoria'
-import { esMesaLibre, puedeCablear, objetosInstalados, pieceAsset, esMando, esReceptor, type Conexion } from './types'
-import type { Nivel, PiezaColocada, TipoColocable, Vec3 } from './types'
+import { claveConexion, esMesaLibre, puedeCablear, objetosInstalados, pieceAsset, esMando, esReceptor, type Conexion } from './types'
+import type { Nivel, PiezaColocada, Pose, TipoColocable, Vec3 } from './types'
 
 type Poses = Map<string, { p: Vec3, q: [number, number, number, number] }>
+export type ActualizacionMatrices = 'inmediata' | 'alRenderizar'
+interface ModeloMesa {
+  root: THREE.Group
+  reposo: Pose & { id: string }
+  moverPartes?: (poses?: Poses) => void
+  sello?: THREE.Sprite
+}
+type Previa = { piezas: PiezaColocada[]; error: string | null }
+type DetallePrevia = { pieza: PiezaColocada; otras: PiezaColocada[]; objeto?: string }
+type RutaCable = { reposo: Tendido; limites: THREE.Box3; grupo: THREE.Group }
+interface IndicadorDispositivo {
+  root: THREE.Group
+  altura: number
+  fase: EstadoDispositivo['fase']
+  resorte?: THREE.Object3D
+  sello?: THREE.Sprite
+}
+const simbolosDispositivo: Record<EstadoDispositivo['fase'], string> = {
+  vacio: '', cargando: '…', cargado: '●', demora: '◷', expulsion: '↑', descargado: '✓', moviendo: '↑', bloqueado: '×',
+}
 type Surface = ReturnType<typeof surfaceRect> & Nivel['superficies'][number]
 const deg = THREE.MathUtils.degToRad
 const vertical = new THREE.Vector3(0, 1, 0)
@@ -91,6 +112,69 @@ function generated<T extends THREE.Object3D>(root: T): T {
   return root
 }
 
+// Resolver los nodos y la pose de reposo una sola vez por instancia del modelo.
+function prepararPartes(root: THREE.Group, asset: string, id: string) {
+  const definicion = assemblies[asset]
+  if (!definicion) return
+  const partes = definicion.map(p => ({
+    nodo: root.getObjectByName(p.key)!, clave: id + '/' + p.key,
+    posicion: p.at, rotacion: partRotation(p),
+  }))
+  const inversa = new THREE.Quaternion()
+  const actualizarHerrajes = prepararHerrajes(root, asset)
+  return (poses?: Poses) => {
+    if (poses) inversa.copy(root.quaternion).invert()
+    for (const parte of partes) {
+      const pose = poses?.get(parte.clave)
+      if (pose) {
+        parte.nodo.position.fromArray(pose.p).sub(root.position).applyQuaternion(inversa)
+        parte.nodo.quaternion.fromArray(pose.q).premultiply(inversa)
+      } else {
+        parte.nodo.position.fromArray(parte.posicion)
+        parte.nodo.quaternion.copy(parte.rotacion)
+      }
+    }
+    actualizarHerrajes?.()
+  }
+}
+
+function prepararHerrajes(root: THREE.Group, asset: string) {
+  if (asset === 'shutter') {
+    const corredera = root.getObjectByName('slider')!, pinon = root.getObjectByName('pinon')!
+    return () => { pinon.rotation.z = corredera.position.x / .0035 }
+  }
+  if (asset === 'drawbridge') {
+    const hoja = root.getObjectByName('leaf')!, pasador = root.getObjectByName('pasador')!
+    return () => {
+      const apertura = THREE.MathUtils.clamp((hoja.rotation.x + 1.14) / .08, 0, 1)
+      pasador.position.x = .017 + .007 * apertura
+    }
+  }
+  if (asset.startsWith('springplate')) {
+    const head = root.getObjectByName('head')!, resorte = root.getObjectByName('resorte')!
+    return () => {
+      resorte.quaternion.copy(head.quaternion)
+      resorte.scale.y = head.position.distanceTo(resorte.position)
+    }
+  }
+  if (asset.startsWith('lift')) {
+    const platform = root.getObjectByName('platform')!, weight = root.getObjectByName('weight')!
+    const lastre = Number(asset.slice(4)) / 1000
+    const cuerdas = [0, 1].map(i => ({
+      hilo: root.getObjectByName('cuerda-' + i)!, polea: root.getObjectByName('polea-' + i)!,
+    }))
+    return () => {
+      for (let i = 0; i < cuerdas.length; i++) {
+        const altura = i === 0 ? platform.position.y + .011 : weight.position.y + .008 + lastre
+        const { hilo, polea } = cuerdas[i]
+        hilo.position.y = (.168 + altura) / 2
+        hilo.scale.y = Math.max(.001, .168 - altura)
+        polea.rotation.y = (platform.position.y - .012) / .007
+      }
+    }
+  }
+}
+
 export class Mesa {
   private curvaTiro = new THREE.Line(new THREE.BufferGeometry(),new THREE.LineDashedMaterial({color:0xd49a49,dashSize:.008,gapSize:.005}))
   private claveTiro = ''
@@ -101,6 +185,10 @@ export class Mesa {
   private get canvas() { return this.espacio.canvas }
   private get height() { return this.espacio.height }
   private get viewHeight() { return this.espacio.vista.alto }
+  private invalidar() {
+    // Preparar o retirar una mesa fuera de la escena no cambia la imagen visible.
+    if (this.grupo.parent) this.espacio.invalidar()
+  }
   private readonly conflicto = new THREE.BoxHelper(new THREE.Object3D(), 0xb34832)
   private circuitos = new THREE.Group()
   private terminales = new THREE.Group()
@@ -110,9 +198,9 @@ export class Mesa {
   private cablesEditables?: Conexion[]
   private previewCable = ''
   private superficiesCable?: SuperficiesCable
-  private rutas: { conexion: Conexion; reposo: Tendido; limites: THREE.Box3; grupo: THREE.Group }[] = []
-  mostrarCables(visible: boolean) { this.circuitos.visible = visible; this.espacio.invalidar() }
-  recorridosCable() { return this.rutas.map(r => r.reposo.map(t => t.map(p => p.toArray()))) }
+  private rutas = new Map<string, RutaCable>()
+  mostrarCables(visible: boolean) { this.circuitos.visible = visible; this.invalidar() }
+  recorridosCable() { return Array.from(this.rutas.values(), r => r.reposo.map(t => t.map(p => p.toArray()))) }
   private hilo = new THREE.MeshStandardMaterial({ color: 0x3c5055, roughness: .82 })
   private borne = new THREE.MeshStandardMaterial({ color: 0xd29b49, metalness: .48, roughness: .34 })
   motivoPuntero = 'Volvé a la mesa'
@@ -121,9 +209,12 @@ export class Mesa {
   private plane = new THREE.Plane(new THREE.Vector3(0, 1, 0))
   private colliderOverlay?: typeof import('./scene-debug').mostrarColisionadores
   private readonly loaded = new Map<string, THREE.Group>()
-  private readonly fixed = new Map<string, THREE.Group>()
+  private readonly fixed = new Map<string, ModeloMesa>()
   private readonly sellos = new Map<Nivel['fijos'][number], THREE.Sprite>()
-  private readonly placed = new Map<string, THREE.Group>()
+  private readonly placed = new Map<string, ModeloMesa>()
+  private colocados: ModeloMesa[] = []
+  private enSimulacion = false
+  private readonly indicadores = new Map<string, IndicadorDispositivo>()
   private marcaCompuerta?: THREE.Sprite
   marcarCompuerta(id?: string, texto?: string) {
     if (this.marcaCompuerta) {
@@ -133,7 +224,7 @@ export class Mesa {
       this.marcaCompuerta = undefined
     }
     if (id && texto) {
-      const mecanismo = this.fixed.get(id)
+      const mecanismo = this.fixed.get(id)?.root
       if (mecanismo) {
         const sello = crearSello('mando', texto)
         sello.position.set(-.040, .039, .01)
@@ -142,7 +233,7 @@ export class Mesa {
         this.marcaCompuerta = sello
       }
     }
-    this.espacio.invalidar()
+    this.invalidar()
   }
   private cantoMeta?: THREE.MeshStandardMaterial
   private readonly recorridoLuz = { value: -1 }
@@ -159,6 +250,8 @@ export class Mesa {
   readonly objetosCamara = new THREE.Box3()
   private readonly fixedOccluders: THREE.Mesh[] = []
   private readonly pickables = new Map<string, THREE.Mesh[]>()
+  private mallasPuntero?: { seleccionables: THREE.Mesh[]; solidas: THREE.Mesh[] }
+  private detallePrevia?: DetallePrevia
   private selection = new THREE.Group()
   private contactos = new THREE.Group()
   private materialContacto = new THREE.MeshBasicMaterial({color:0x41aa81, transparent:true, opacity:.25, depthTest:false, depthWrite:false, side:THREE.DoubleSide})
@@ -204,7 +297,7 @@ export class Mesa {
     this.bordeContacto.color.setHex(oscuro ? 0x95d1ac : 0x197156)
     this.hilo.color.setHex(oscuro ? 0x70877e : 0x3c5055)
     this.conflicto.material.color.setHex(oscuro ? 0xf2a078 : 0xb34832)
-    this.espacio.invalidar()
+    this.invalidar()
   }
 
   async preparar(piezas: PiezaColocada[], edicion: boolean, vigente: () => boolean) {
@@ -244,7 +337,7 @@ export class Mesa {
   private async montar() {
     if (this.nivel.instalacion) this.dibujarCables([], [], [])
     for (const item of this.objetos) {
-      let root = instance(this.loaded.get(item.activo)!, item.id)
+      const root = instance(this.loaded.get(item.activo)!, item.id)
       root.position.fromArray(item.posicion)
       root.rotation.y = deg(item.giroY)
       if (item.escala) root.scale.fromArray(item.escala)
@@ -272,15 +365,18 @@ export class Mesa {
       }
       if (item.rol === 'meta') this.prepararCanto(root)
       this.grupo.add(root)
-      this.fixed.set(item.id, root)
+      this.fixed.set(item.id, { root, reposo: item, sello: this.sellos.get(item),
+        moverPartes: prepararPartes(root, item.activo, item.id) })
     }
+    this.mallasPuntero = undefined
+    for (const pieza of objetosInstalados(this.nivel)) this.registrarIndicador(pieza, this.fixed.get(pieza.id)!.root)
     if (new URLSearchParams(location.search).has('colisionadores')) {
       this.colliderOverlay = (await import('./scene-debug')).mostrarColisionadores
       if (this.retired) return
-      for (const item of this.objetos) this.fixed.get(item.id)!.add(this.colliderOverlay(item.activo))
+      for (const item of this.objetos) this.fixed.get(item.id)!.root.add(this.colliderOverlay(item.activo))
     }
     this.grupo.updateMatrixWorld(true)
-    this.espacio.invalidar()
+    this.invalidar()
   }
 
   private prepararCanto(meta: THREE.Group) {
@@ -335,7 +431,7 @@ export class Mesa {
     }
     if (this.primeraVictoria && !this.suprimirMotas) {
       if (!this.suspiro) {
-        const meta = this.fixed.get('meta') ?? this.placed.get('meta')
+        const meta = (this.fixed.get('meta') ?? this.placed.get('meta'))?.root
         if (meta) {
           this.suspiro = new SuspiroVictoria(meta)
           this.grupo.add(this.suspiro.motas)
@@ -343,7 +439,7 @@ export class Mesa {
       }
       this.suspiro?.actualizar(transcurrido, this.height * this.renderer.getPixelRatio())
     }
-    this.espacio.invalidar()
+    this.invalidar()
   }
 
   reflejoVisible(visible: boolean, t: number) {
@@ -363,7 +459,7 @@ export class Mesa {
     this.suspiro = undefined
     this.recorridoLuz.value = -1
     this.fuerzaLuz.value = 1
-    this.espacio.invalidar()
+    this.invalidar()
   }
 
   private collectMeshes(root: THREE.Object3D) {
@@ -407,10 +503,9 @@ export class Mesa {
     const arriba = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1)
     const [ancho, alto, fondo] = shapes('domino')[0].size
     const start = this.placed.get('inicio')
-    const label = start?.getObjectByName('extremo') as THREE.Sprite | undefined
-    if (start && label) {
-      const direction = new THREE.Vector3(0, 0, 1).applyQuaternion(start.quaternion).transformDirection(this.camera.matrixWorldInverse)
-      label.material.rotation = Math.atan2(direction.y, direction.x)
+    if (start?.sello) {
+      const direction = new THREE.Vector3(0, 0, 1).applyQuaternion(start.root.quaternion).transformDirection(this.camera.matrixWorldInverse)
+      start.sello.material.rotation = Math.atan2(direction.y, direction.x)
     }
     for (const [pieza, sello] of this.sellos) {
       const giro = deg(pieza.giroY)
@@ -445,14 +540,23 @@ export class Mesa {
     return point ? [point.x, point.y, point.z] : null
   }
 
+  private mallasDeMesa() {
+    if (!this.mallasPuntero) {
+      const seleccionables = [...this.pickables.values()].flat()
+      // Inicio y meta fijos también se pueden seleccionar. Conservar el orden de intersección.
+      const solidas = [...new Set([...this.fixedOccluders, ...seleccionables])]
+      this.mallasPuntero = { seleccionables, solidas }
+    }
+    return this.mallasPuntero
+  }
+
   alturaAnclaCamara(x: number, y: number) {
     this.pointerRay(x, y)
     // Only committed models participate: never ghosts, selection rings or labels.
-    const meshes = [...new Set([...this.fixedOccluders, ...Array.from(this.pickables.values()).flat()])]
-      .filter(mesh => {
-        for (let o: THREE.Object3D | null = mesh; o; o = o.parent) if (!o.visible) return false
-        return true
-      })
+    const meshes = this.mallasDeMesa().solidas.filter(mesh => {
+      for (let o: THREE.Object3D | null = mesh; o; o = o.parent) if (!o.visible) return false
+      return true
+    })
     return this.ray.intersectObjects(meshes, false)[0]?.point.y ?? this.tableroCamara.y
   }
 
@@ -526,34 +630,29 @@ export class Mesa {
   }
 
   previaVisible(p: PiezaColocada) {
-    const solids = [...new Set([...this.fixedOccluders, ...Array.from(this.pickables.values()).flat()])]
-      .filter(mesh => mesh.userData.piece !== p.id)
+    const solids = this.mallasDeMesa().solidas.filter(mesh => mesh.userData.piece !== p.id)
     return this.cimaVisible(p, solids)
   }
 
   apuntar(clientX: number, clientY: number, tipo: TipoColocable, origen?: PiezaColocada, giroY = 0,
-    validarMovimiento?: (pieza: PiezaColocada) => string | null,
-    configuracion = origen?.configuracion): { apoyo: string, posicion: Vec3 } | null {
+    validarMovimiento?: (pieza: PiezaColocada) => Previa,
+    configuracion = origen?.configuracion): (Previa & { apoyo: string, posicion: Vec3 }) | null {
     this.pointerRay(clientX, clientY)
     const pointer = this.ray.ray.clone()
     this.motivoPuntero = 'Volvé a la mesa'
-    const excluded = new Set<string>(origen ? [origen.id] : [])
     const propuesta = (apoyo: string, posicion: Vec3): PiezaColocada => ({
-      id: origen?.id ?? '@previa', tipo, configuracion, apoyo, posicion, giroY,
+      id: origen?.id ?? '@previa', tipo, ...(configuracion && { configuracion }), apoyo, posicion, giroY,
     })
     const piezas = this.lastPieces ?? []
-    for (let n = -1; n !== excluded.size;) {
-      n = excluded.size
-      for (const p of piezas) if ((p.apoyos ?? [p.apoyo]).every(id => excluded.has(id.split('/')[0]))) excluded.add(p.id)
-    }
-    const solids = [...new Set([...this.fixedOccluders, ...Array.from(this.pickables.values()).flat()])]
-      .filter(mesh => !excluded.has(mesh.userData.piece))
+    const excluded = origen && familiaApoyada(piezas, origen.id)
+    const { solidas } = this.mallasDeMesa()
+    const solids = excluded ? solidas.filter(mesh => !excluded.has(mesh.userData.piece)) : solidas
     const hit = this.ray.intersectObjects(solids, false)[0]
     const selected = hit?.object.userData.piece
     const candidates: { apoyo: string, posicion: Vec3, directo: boolean, distance: number }[] = []
     const radio = radioHuella(tipo)
     for (const s of this.surfaces) {
-      if (excluded.has(s.objeto) || !s.admite.includes(tipo)) continue
+      if (excluded?.has(s.objeto) || !s.admite.includes(tipo)) continue
       this.plane.constant = -s.y
       const point = pointer.intersectPlane(this.plane, new THREE.Vector3())
       if (!point) continue
@@ -571,14 +670,26 @@ export class Mesa {
     }
     this.ray.ray.copy(pointer)
     candidates.sort((a, b) => Number(b.directo) - Number(a.directo) || a.distance - b.distance)
-    const others = piezas.filter(p => !excluded.has(p.id))
-    const validar = validarMovimiento ?? (p => validarPieza(this.nivel, p, others))
-    return candidates.find(c => !validar(propuesta(c.apoyo, c.posicion))) ?? candidates[0] ?? null
+    const otras = excluded && !validarMovimiento ? piezas.filter(p => !excluded.has(p.id)) : piezas
+    let primera = null
+    for (const { apoyo, posicion } of candidates) {
+      const pieza = propuesta(apoyo, posicion)
+      const detalle: DetallePrevia = { pieza, otras }
+      const resultado = validarMovimiento ? validarMovimiento(pieza)
+        : { piezas: [pieza], error: validarPieza(this.nivel, pieza, otras, detalle) }
+      if (!resultado.error) return { apoyo, posicion, ...resultado }
+      // Si todos los apoyos fallan, el editor muestra el primer candidato con su propio motivo.
+      if (!primera) {
+        primera = { apoyo, posicion, ...resultado }
+        if (!origen && !validarMovimiento) this.detallePrevia = detalle
+      }
+    }
+    return primera
   }
 
   seleccionar(clientX: number, clientY: number): { id: string, aro: boolean } | null {
     this.pointerRay(clientX, clientY)
-    const targets = [...this.pickables.values()].flat()
+    const targets = this.mallasDeMesa().seleccionables
     const hit = this.ray.intersectObjects(targets, false)[0]
     const occluder = this.ray.intersectObjects(this.fixedOccluders, false)[0]
     if (this.selectedId && this.selectedRadius) {
@@ -645,7 +756,7 @@ export class Mesa {
 
     disposeGeometry(this.terminales); this.terminales.clear()
     const anteriores = this.rutas, antes = this.superficiesCable
-    this.rutas = []
+    this.rutas = new Map()
     const actuales = Array.from(porId.values())
     for (const p of [...objetosInstalados(this.nivel), ...actuales]) {
       if (!esMando(p.tipo) && !esReceptor(p.tipo)) continue
@@ -659,69 +770,92 @@ export class Mesa {
     // Only the canonical, unobstructed campaign installation has baked routes.
     const fijas = !actuales.length && niveles.includes(this.nivel)
       ? tendidos[this.nivel.id as keyof typeof tendidos] : undefined
+    const precalculadas = fijas && new Map(fijas.map(r => [claveConexion(r), r]))
     if (superficies) for (const conexion of conexiones) {
-      const anterior = anteriores.find(r => r.conexion.mando === conexion.mando && r.conexion.receptor === conexion.receptor)
+      const clave = claveConexion(conexion)
+      const anterior = anteriores.get(clave)
       const afecta = !anterior || !anterior.reposo.length || cambios.some(id => {
         if (id === conexion.mando || id === conexion.receptor) return true
         return [antes?.limitesObjetos.get(id), superficies.limitesObjetos.get(id)].some(c => c && c.intersectsBox(anterior.limites))
       })
-      if (anterior && !afecta) { this.rutas.push(anterior); continue }
-      const fija = fijas?.find(r => r.mando === conexion.mando && r.receptor === conexion.receptor)
+      if (anterior && !afecta) {
+        this.rutas.set(clave, anterior)
+        anteriores.delete(clave)
+        continue
+      }
+      const fija = precalculadas?.get(clave)
       const reposo = fija ? fija.tramos.map(t => t.map(p => new THREE.Vector3().fromArray(p))) : superficies.trazar(conexion)
       const limites = fija ? new THREE.Box3(new THREE.Vector3().fromArray(fija.min), new THREE.Vector3().fromArray(fija.max))
         : superficies.limitesRuta(reposo)
       const grupo = new THREE.Group()
-      this.rutas.push({ conexion, reposo, limites, grupo })
+      this.rutas.set(clave, { reposo, limites, grupo })
       this.tubos(grupo, reposo); this.circuitos.add(grupo)
     }
-    for (const r of anteriores) if (!this.rutas.includes(r)) {
+    // Quedan únicamente los tendidos retirados o reemplazados por un nuevo recorrido.
+    for (const r of anteriores.values()) {
       this.circuitos.remove(r.grupo); disposeGeometry(r.grupo)
     }
   }
-  dibujar(piezas: PiezaColocada[], seleccion: string | null, previas: PiezaColocada[], error: string | null, poses?: Poses, cables: Conexion[] = []) {
-    if (this.retired || !this.fixed.size) return
-    this.espacio.invalidar()
-    if (this.lastPieces !== piezas) {
-      const support = conApoyos(this.nivel, piezas)
-      this.surfaces = support.superficies.map(s => ({ ...s, ...surfaceRect(support, s.id) }))
-      this.lastPieces = piezas
-      this.medirContenido(piezas)
+  private sincronizarPiezas(piezas: PiezaColocada[]) {
+    this.detallePrevia = undefined
+    const support = conApoyos(this.nivel, piezas)
+    this.surfaces = support.superficies.map(s => ({ ...s, ...surfaceRect(support, s.id) }))
+    this.medirContenido(piezas)
+    const ids = new Set(piezas.map(p => p.id))
+    for (const [id, modelo] of this.placed) if (!ids.has(id)) {
+      this.retirarPieza(id, modelo.root)
+      this.pickables.delete(id)
     }
-    for (const sello of this.sellos.values()) sello.visible = !poses
-    const ids = new Set(piezas.map(piece => piece.id))
-    for (const [id, mesh] of this.placed) {
-      if (ids.has(id)) continue
-      disposeOwned(mesh)
-      this.grupo.remove(mesh); this.placed.delete(id); this.pickables.delete(id)
-    }
-    const previews = new Set(previas.map(piece => piece.id))
-    for (const piece of piezas) {
-      let root = this.placed.get(piece.id)
-      const asset = pieceAsset(piece.tipo,piece.configuracion)
-      if (root && root.userData.activo !== asset) { disposeOwned(root); this.grupo.remove(root); this.placed.delete(piece.id); root=undefined }
-      if (!root) {
-        root = instance(this.loaded.get(pieceAsset(piece.tipo, piece.configuracion))!, piece.id)
-        if (piece.tipo === 'meta') this.prepararCanto(root)
-        if (piece.tipo === 'inicio' || piece.tipo === 'meta') {
-          const label = crearSello(piece.tipo)
-          label.name = 'extremo'; label.position.y = .066; label.scale.setScalar(.020)
-          root.add(label)
-        }
-        root.userData.activo=asset
-        this.grupo.add(root); this.placed.set(piece.id, root)
-        this.pickables.set(piece.id, this.collectMeshes(root))
-        if (this.colliderOverlay) root.add(this.colliderOverlay(pieceAsset(piece.tipo, piece.configuracion)))
+    this.colocados = piezas.map(piece => {
+      const anterior = this.placed.get(piece.id)
+      const asset = pieceAsset(piece.tipo, piece.configuracion)
+      if (anterior && anterior.root.userData.activo === asset) {
+        anterior.reposo = piece
+        return anterior
       }
-      root.visible = !previews.has(piece.id)
-      this.setPose(root, piece, poses?.get(piece.id))
-      this.posePartes(root, pieceAsset(piece.tipo, piece.configuracion), piece.id, poses)
-      const label = root.getObjectByName('extremo')
-      if (label) label.visible = !poses
+      if (anterior) this.retirarPieza(piece.id, anterior.root)
+      const root = instance(this.loaded.get(asset)!, piece.id)
+      const modelo: ModeloMesa = { root, reposo: piece, moverPartes: prepararPartes(root, asset, piece.id) }
+      if (piece.tipo === 'meta') this.prepararCanto(root)
+      if (piece.tipo === 'inicio' || piece.tipo === 'meta') {
+        const label = crearSello(piece.tipo)
+        label.name = 'extremo'; label.position.y = .066; label.scale.setScalar(.020)
+        root.add(label)
+        modelo.sello = label
+      }
+      root.userData.activo = asset
+      this.grupo.add(root); this.placed.set(piece.id, modelo)
+      this.registrarIndicador(piece, root)
+      this.pickables.set(piece.id, this.collectMeshes(root))
+      this.mallasPuntero = undefined
+      if (this.colliderOverlay) root.add(this.colliderOverlay(asset))
+      return modelo
+    })
+    this.lastPieces = piezas
+  }
+
+  private actualizarModelo(modelo: ModeloMesa, poses?: Poses) {
+    this.setPose(modelo.root, modelo.reposo, poses?.get(modelo.reposo.id))
+    modelo.moverPartes?.(poses)
+    if (modelo.sello) modelo.sello.visible = !poses
+  }
+
+  dibujar(piezas: PiezaColocada[], seleccion: string | null, previas: PiezaColocada[], error: string | null,
+    poses?: Poses, cables: Conexion[] = [], matrices: ActualizacionMatrices = 'inmediata') {
+    if (this.retired || !this.fixed.size) return
+    this.invalidar()
+    const cambio = this.lastPieces !== piezas
+    if (cambio) this.sincronizarPiezas(piezas)
+    // Una previa solo cambia la visibilidad. Al volver de la simulación hay que
+    // restituir también los mecanismos con base fija y partes móviles.
+    const mover = cambio || this.enSimulacion || !!poses
+    const previews = previas.length ? new Set(previas.map(piece => piece.id)) : undefined
+    for (const modelo of this.colocados) {
+      modelo.root.visible = !previews?.has(modelo.reposo.id)
+      if (mover) this.actualizarModelo(modelo, poses)
     }
-    for (const item of this.objetos) {
-      const root = this.fixed.get(item.id)
-      if (root) { this.setPose(root, item, poses?.get(item.id)); this.posePartes(root, item.activo, item.id, poses) }
-    }
+    if (mover) for (const modelo of this.fixed.values()) this.actualizarModelo(modelo, poses)
+    this.enSimulacion = !!poses
     const selection = !poses && seleccion ? piezas.find(p => p.id === seleccion) : undefined
     const fixed = !poses && seleccion && !selection ? this.objetos.find(p => p.id === seleccion) : undefined
     if (!poses && esMesaLibre(this.nivel)) this.actualizarSellos()
@@ -734,26 +868,54 @@ export class Mesa {
       this.curvaTiro.computeLineDistances()
     }
     this.claveTiro=clave
-    if (!poses) this.mostrarEstadosDispositivos(new Map())
+    if (!poses) this.mostrarEstadosDispositivos()
     this.showSelection(selection, fixed)
     this.mostrarContactos(piezas,poses ? undefined : previas[0] ?? selection,previas)
     this.showPreviews(poses ? [] : previas, error)
-    this.grupo.updateMatrixWorld(true)
+    // WebGL y la captura de Calidad recorren la escena antes de dibujarla.
+    // Fuera de ese cuadro, cámara y selección pueden consultar la mesa en el acto.
+    if (matrices === 'inmediata' || !poses || this.grupo.parent !== this.espacio.scene || !this.espacio.scene.matrixWorldAutoUpdate)
+      this.grupo.updateMatrixWorld(true)
   }
 
-  mostrarEstadosDispositivos(estados: Map<string,EstadoDispositivo>) {
-    const letras: Record<string,string> = {vacio:'',cargando:'…',cargado:'●',demora:'◷',expulsion:'↑',descargado:'✓',moviendo:'↑',bloqueado:'×'}
-    for (const [id,root] of [...this.placed,...this.fixed]) {
-      const estado=estados.get(id), texto=estado ? letras[estado.fase] : ''
-      const resorte=root.getObjectByName('resorte')
-      if(resorte && root.getObjectByName('pin'))
-        resorte.scale.y=estado && ['expulsion','descargado','bloqueado'].includes(estado.fase) ? .017 : .009
-      if (root.userData.estado === texto) continue
-      root.userData.estado=texto
-      const previo=root.getObjectByName('estado-dispositivo') as THREE.Sprite|undefined
-      if (previo) {previo.material.map?.dispose();previo.material.dispose();root.remove(previo)}
+  private retirarPieza(id: string, root: THREE.Group) {
+    disposeOwned(root)
+    this.grupo.remove(root)
+    this.placed.delete(id)
+    this.indicadores.delete(id)
+    this.mallasPuntero = undefined
+  }
+
+  private registrarIndicador(pieza: PiezaColocada, root: THREE.Group) {
+    if (!configurable(pieza.tipo)) return
+    this.indicadores.set(pieza.id, {
+      root, fase: 'vacio', altura: pieza.tipo === 'elevador' ? .195 : .075,
+      // El resorte de la placa sigue su cabezal en prepararHerrajes.
+      resorte: pieza.tipo === 'lanzador' ? root.getObjectByName('resorte') : undefined,
+    })
+  }
+
+  mostrarEstadosDispositivos(estados?: ReadonlyMap<string, EstadoDispositivo>) {
+    for (const [id, indicador] of this.indicadores) {
+      const fase = estados?.get(id)?.fase ?? 'vacio'
+      if (indicador.fase === fase) continue
+      indicador.fase = fase
+      const { root, resorte, sello: previo } = indicador
+      if (resorte) resorte.scale.y = fase === 'expulsion' || fase === 'descargado' || fase === 'bloqueado' ? .017 : .009
+      if (previo) {
+        previo.material.map?.dispose()
+        previo.material.dispose()
+        root.remove(previo)
+        indicador.sello = undefined
+      }
+      const texto = simbolosDispositivo[fase]
       if (texto) {
-        const sello=crearSello('mando',texto);sello.name='estado-dispositivo';sello.position.set(0,root.getObjectByName('platform') ? .195 : .075,0);sello.scale.setScalar(.020);root.add(sello)
+        const sello = crearSello('mando', texto)
+        sello.name = 'estado-dispositivo'
+        sello.position.set(0, indicador.altura, 0)
+        sello.scale.setScalar(.020)
+        root.add(sello)
+        indicador.sello = sello
       }
     }
   }
@@ -777,7 +939,7 @@ export class Mesa {
   }
   marcarInestable(id: string, propuesta?: PiezaColocada) {
     this.limpiarInestable()
-    let objeto = this.placed.get(id)
+    let objeto = this.placed.get(id)?.root
     if (!objeto && propuesta) {
       objeto = this.loaded.get(pieceAsset(propuesta.tipo, propuesta.configuracion))?.clone(true)
       if (objeto) this.setPose(objeto, propuesta)
@@ -785,7 +947,7 @@ export class Mesa {
     if (!objeto) return
     this.conflicto.setFromObject(objeto)
     this.conflicto.visible = true
-    this.espacio.invalidar()
+    this.invalidar()
     this.avisoInestable = setTimeout(() => this.limpiarInestable(), 4000)
   }
   limpiarInestable() {
@@ -793,46 +955,10 @@ export class Mesa {
     clearTimeout(this.avisoInestable)
     this.avisoInestable = undefined
     this.conflicto.visible = false
-    this.espacio.invalidar()
+    this.invalidar()
   }
 
-  private posePartes(root: THREE.Group, asset: string, id: string, poses?: Poses) {
-    for (const part of assemblies[asset] ?? []) {
-      const node = root.getObjectByName(part.key)!
-      const pose = poses?.get(id + '/' + part.key)
-      if (pose) {
-        node.position.fromArray(pose.p).sub(root.position).applyQuaternion(root.quaternion.clone().invert())
-        node.quaternion.fromArray(pose.q).premultiply(root.quaternion.clone().invert())
-      } else {
-        node.position.fromArray(part.at)
-        node.quaternion.copy(partRotation(part))
-      }
-    }
-    if (asset === 'shutter') {
-      const corredera = root.getObjectByName('slider')!
-      root.getObjectByName('pinon')!.rotation.z = corredera.position.x / .0035
-    }
-    if (asset === 'drawbridge') {
-      const hoja = root.getObjectByName('leaf')!
-      const apertura = THREE.MathUtils.clamp((hoja.rotation.x + 1.14) / .08, 0, 1)
-      root.getObjectByName('pasador')!.position.x = .017 + .007 * apertura
-    }
-    if(asset.startsWith('springplate')) {
-      const head=root.getObjectByName('head')!,resorte=root.getObjectByName('resorte')!
-      resorte.quaternion.copy(head.quaternion)
-      resorte.scale.y=head.position.distanceTo(resorte.position)
-    }
-    if(asset.startsWith('lift')) {
-      const platform=root.getObjectByName('platform')!,weight=root.getObjectByName('weight')!
-      for(const [i,altura] of [platform.position.y+.011,weight.position.y+.008+Number(asset.slice(4))/1000].entries()) {
-        const hilo=root.getObjectByName('cuerda-'+i)!
-        hilo.position.y=(.168+altura)/2;hilo.scale.y=Math.max(.001,.168-altura)
-        root.getObjectByName('polea-'+i)!.rotation.y=(platform.position.y-.012)/.007
-      }
-    }
-  }
-
-  private setPose(root: THREE.Object3D, rest: { posicion: Vec3, giroY: number }, simulated?: { p: Vec3, q: [number, number, number, number] }) {
+  private setPose(root: THREE.Object3D, rest: Pose, simulated?: { p: Vec3, q: [number, number, number, number] }) {
     if (simulated) {
       root.position.fromArray(simulated.p)
       root.quaternion.fromArray(simulated.q)
@@ -882,9 +1008,10 @@ export class Mesa {
     this.previewKey = key
     this.conflicto.visible = false
     if (invalid && pieces.length === 1 && this.lastPieces) {
-      const detalle: { objeto?: string } = {}
-      validarPieza(this.nivel, pieces[0], this.lastPieces, detalle)
-      const objeto = detalle.objeto && (this.fixed.get(detalle.objeto) ?? this.placed.get(detalle.objeto))
+      const previa = this.detallePrevia
+      const detalle: { objeto?: string } = previa?.pieza === pieces[0] && previa.otras === this.lastPieces ? previa : {}
+      if (detalle !== previa) validarPieza(this.nivel, pieces[0], this.lastPieces, detalle)
+      const objeto = detalle.objeto && (this.fixed.get(detalle.objeto) ?? this.placed.get(detalle.objeto))?.root
       if (objeto) {
         this.conflicto.setFromObject(objeto)
         this.conflicto.visible = true
@@ -1001,6 +1128,13 @@ export class Mesa {
     this.previews.clear()
     this.previewTemplates.forEach(disposeGeometry)
     disposeOwned(this.grupo)
+    this.colocados = []
+    this.placed.clear()
+    this.fixed.clear()
+    this.mallasPuntero = undefined
+    this.pickables.clear()
+    this.fixedOccluders.length = 0
+    this.indicadores.clear()
     Object.values(this.materials).forEach(material => material.dispose())
     this.coverMaterials.forEach(material => material.dispose())
     for (const sello of this.sellos.values()) {

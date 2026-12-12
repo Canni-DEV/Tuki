@@ -24,8 +24,8 @@ export class Biblioteca {
     this.mesas.set(entry.id, entry); this.listado.set(entry.id, this.resumen(entry))
     if (entry.mesa !== guardada) this.retener(entry)
   }
-  async abrir() {
-    const indice = await almacen.listar()
+  async abrir(lectura = almacen.listar()) {
+    const indice = await lectura
     this.listado.clear()
     for (const r of indice) if (r.clase === 'mesa') this.listado.set(r.id, r)
     for (const e of this.pendientes.values()) this.retener(e)

@@ -99,6 +99,30 @@ test('los recursos precalculados conservan sus pruebas de paridad y de navegaci�
     assert.ok(crearPlan([f]).unitarias.some(g => g.archivos.includes('qa/cables.test.ts')))
   }
 })
+test('la música conserva el grupo visual y suma audio, victoria y causalidad en ambos motores', () => {
+  for (const f of ['public/music/Una ficha mas.mp3', 'public/music/victoria-ficha.wav']) {
+    const plan = crearPlan([f])
+    for (const spec of ['visuales', 'audio', 'victoria', 'causalidad']) {
+      assert.ok(plan.navegador.some(g => g.archivos.includes('qa/e2e/' + spec + '.spec.ts')))
+    }
+    assert.equal(plan.tiposRender, true)
+    assert.deepEqual(plan.proyectos, ['chromium', 'firefox'])
+  }
+})
+test('los SVG de marca y la partida de sondeo se compilan y prueban como recursos del juego', () => {
+  for (const f of ['docs/arte/marca/firma.svg', 'docs/arte/marca/simbolo.svg', 'qa/fixtures/vuelta.json']) {
+    const plan = crearPlan([f])
+    assert.equal(plan.compilar, true)
+    assert.equal(plan.tiposRender, true)
+    assert.ok(plan.navegador.some(g => g.archivos.includes('qa/e2e/visuales.spec.ts')))
+    if (f.startsWith('docs/')) {
+      assert.ok(plan.navegador.some(g => g.archivos.includes('qa/e2e/portada.spec.ts')))
+    } else {
+      assert.ok(plan.unitarias.some(g => g.filtro === '^(vuelta) '))
+      assert.ok(plan.navegador.some(g => g.filtro === 'vuelta'))
+    }
+  }
+})
 test('fixtures alternativos, regresión y aliases seleccionan el nivel correcto', () => {
   for (const [f, nivel] of [['s-alternativo', 'curva'], ['subibaja-contacto-simultaneo', 'subibaja'], ['bola-temprana', 'taza-llave'], ['puente-tarde', 'puente']]) {
     assert.ok(crearPlan([`qa/fixtures/${f}.json`]).categorias.includes('nivel: ' + nivel))
