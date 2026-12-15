@@ -18,6 +18,10 @@ import { alturasCompatibles } from './superficies-trazo'
 import type { BodyPose, SimEvent } from './simulation'
 type Simulation = import('./simulation').Simulation
 import { Sonido } from './audio'
+import { Grabador, Lector, type Repeticion } from './repeticion'
+import { coleccion, guardarRepeticion, ordenPelicula, registrarEstreno } from './archivo-cine'
+import type { Pelicula } from './pelicula'
+import type { Toma } from './preparar-cine'
 import { consumirTiempo } from './reloj'
 import { acreditarVictoria, familias, leer, guardar, sincronizar, disponible, type Victoria } from './progreso'
 import { precargarRespuestas } from './musica'
@@ -112,7 +116,17 @@ let pausaVisual = false, solicitudVisual = 0
 let historialAbierto = false
 let preparandoInicioCalidad = false, pausaDelRender = false, mensajeVisual = ''
 let visualPendiente: {repeat:boolean}|undefined
-let destino: 'inicio' | 'desafios' | 'biblioteca' | 'partida' = 'inicio'
+let destino: 'inicio' | 'desafios' | 'biblioteca' | 'partida' | 'cine' = 'inicio'
+let pelicula: Pelicula | undefined
+let grabacion: { grabador: Grabador; id?: string; pendiente?: boolean } | undefined
+let recuperacion: Promise<void> | undefined
+const grabadas = new Set<string>()
+let clipVisor: Repeticion | undefined
+let tomaVisor: Toma | undefined
+let lectorVisor: Lector | undefined
+let dirigiendo: typeof import('./pelicula') | undefined
+let preparandoVisor = false, pasoVisor = 0
+let camaraVisor = 'manual'
 let nivelElegido: Nivel = campana[0]
 let mesaElegida: string | undefined
 let repetirCarga: () => void
@@ -214,6 +228,14 @@ function persistir() {
   if (!guardar(preferencias)) aviso('Tu progreso durará hasta cerrar esta pestaña.')
 }
 function limpiarIntento() {
+  if (grabacion?.pendiente) {
+    const interrumpida = grabacion, id = nivel.id
+    guardados.agregar({}, async () => {
+      if (interrumpida.id) await recuperarPeliculas([id])
+    }, () => {})
+  }
+  grabacion = undefined
+  lectorVisor = undefined
   recordarEdicion = false
   victoria = undefined
   mesa?.terminarReflejo()
@@ -267,6 +289,10 @@ function controlesDeMesaListos(listos: boolean) {
 }
 function resetVista() {
   navegacion.abort()
+  if (pelicula) {
+    pelicula = undefined
+    espacio?.cambiarProyeccion(preferencias.proyeccionCamara)
+  }
   navegacion = new AbortController()
   cambiarModoCamara('orbitar')
   menuInventario?.reiniciar()
@@ -391,12 +417,55 @@ async function selector(n = proximo(preferencias) ?? campana[0]) {
   const visual = await preparar('seleccion', () => selector(n), n, armado)
   if (visual && nivelElegido === n && destino === 'desafios') precargar(n)
 }
+async function recuperarPeliculas(ids: IdNivel[]) {
+  const { recuperar } = await import('./preparar-cine')
+  await recuperar(ids)
+  for (const [id, primera] of await coleccion()) if (primera.lista) grabadas.add(id)
+}
+
+async function iniciarPelicula(estreno?: Simulation) {
+  const solicitud = token
+  const vigente = () => solicitud === token && !dialog.open && !historialAbierto &&
+    (!estreno || (sim === estreno && fase === 'resultado'))
+  try {
+    await recuperacion
+    const primeras = await coleccion()
+    if (!vigente()) return
+    const faltan = campana.filter(n => !primeras.get(n.id)?.lista)
+    if (faltan.length) {
+      if (estreno && victoria && !victoria.primera) return
+      dialog.innerHTML = iconButton('cerrar','Cerrar','cierre') + '<h2>¡Completaste Tuki!</h2>' +
+        '<p>Tu progreso está guardado. Para ver La vuelta de honor, volvé a ganar estas mesas que aún no tienen repetición.</p>' +
+        '<div class="acciones">' + faltan.map(n => button('jugar-'+n.id,nOrden(n)+' · '+n.nombre)).join('') + '</div>'
+      dialog.showModal()
+      return
+    }
+    const ids = ordenPelicula.flatMap(n => {
+      const primera = primeras.get(n.id)
+      return primera?.lista ? [primera.solucion] : []
+    })
+    const { Pelicula } = await import('./pelicula')
+    if (!vigente() || !espacio) return
+    const nuevo = await registrarEstreno()
+    if (!vigente() || estreno && !nuevo) return
+    resetVista()
+    fase = 'seleccion'
+    pantalla('cine','')
+    document.title = 'La vuelta de honor · Tuki'
+    espacio.cambiarProyeccion('perspectiva')
+    pelicula = new Pelicula(espacio,sonido,interfaz,navegacion.signal,() => void selector(nivelElegido),
+      alternar => { if (alternar) preferenciaAudio(); return preferencias.audio })
+    sincronizarRelojYAudio()
+    focoMesa()
+    await pelicula.preparar(ids)
+  } catch (e) { if (vigente()) aviso('No se pudo abrir la película. '+(e as Error).message) }
+}
 function libre(n: Nivel) {
   return disponible(n, preferencias)
 }
 const presentacionPrevia = new PresentacionPrevia()
 const entradaTrazo = new EntradaPorCuadro<PointerEvent>()
-function redibujar(poses = fase === 'edicion' ? undefined : ahora, matrices: ActualizacionMatrices = 'inmediata') {
+function redibujar(poses = fase === 'edicion' ? undefined : lectorVisor?.poses ?? ahora, matrices: ActualizacionMatrices = 'inmediata') {
   presentacionPrevia.cancelar()
   const marca = document.querySelector<HTMLElement>('#inicio-trazo')!
   marca.hidden = !inicioFila || fase !== 'edicion' || herramienta !== 'fila'
@@ -658,7 +727,8 @@ async function entrarEnPartida(n: Nivel, interno: boolean) {
   nivel = n
   if (modoRevision && armadoRevision) {
     editor = new Editor(n)
-    editor.cargar(armadoRevision)
+    if (clipVisor) editor.armado = structuredClone(armadoRevision)
+    else editor.cargar(armadoRevision)
   } else if (contextoDe(n) === 'desafio' && jugandoDesafio) {
     editor = new Editor(n)
     if (jugandoDesafio.intento) { try { editor.cargar(jugandoDesafio.intento) } catch { aviso('El intento guardado necesita empezar de nuevo.') } }
@@ -918,14 +988,72 @@ function accionPartida(accion: string) {
   if (controlesRapidos()) focoMesa()
   return true
 }
+function encuadrarVisor() {
+  if (!espacio || !dirigiendo || !tomaVisor || camaraVisor === 'manual') return
+  const estable = camaraVisor === 'estable' || dirigiendo.reducido()
+  espacio.aplicar(dirigiendo.consultar(tomaVisor.plan,pasoVisor,espacio.width/espacio.height,estable,'paso').vista)
+}
+async function elegirCamaraVisor(modo: string) {
+  if (!espacio || preparandoVisor) return
+  if (modo === 'manual') {
+    camaraVisor = modo
+    espacio.cambiarProyeccion(preferencias.proyeccionCamara)
+    espacio.encuadrar()
+    bandeja()
+    return
+  }
+  preparandoVisor = true
+  bandeja()
+  try {
+    if (!tomaVisor) {
+      dirigiendo ??= await import('./pelicula')
+      const { Preparador } = await import('./preparar-cine')
+      const preparador = new Preparador(navegacion.signal)
+      try {
+        const clip = clipVisor ?? await preparador.recrear(nivel,armadoRevision!)
+        if (!clip) throw new Error('Esta solución ya no alcanza la meta. Podés verla con cámara manual.')
+        tomaVisor = await preparador.preparar(espacio,nivel,armadoRevision!,clip)
+        clipVisor = clip
+      } finally { preparador.cerrar() }
+    }
+    camaraVisor = modo
+    if (fase === 'resultado') pasoVisor = clipVisor!.fin
+    espacio.cambiarProyeccion('perspectiva')
+    encuadrarVisor()
+  } catch (error) { aviso((error as Error).message) }
+  finally { preparandoVisor = false; bandeja() }
+}
+function actualizarVisor(t: number) {
+  const clip = clipVisor!
+  pasoVisor = Math.min(clip.fin,pasoVisor+(ultimaMarca ? Math.max(0,t-ultimaMarca)*.001*velocidad/clip.paso : 0))
+  ultimaMarca = t
+  encuadrarVisor()
+  dirigiendo!.fotografiar(mesa!,lectorVisor!,{clip,armado:armadoRevision!},pasoVisor,sonido,false)
+  espacio!.render(t)
+  if (pasoVisor >= clip.fin) {
+    fase = 'resultado'
+    sonido.resultado()
+    bandeja()
+  }
+}
 function bandejaVisor(el: HTMLElement) {
   if (!el.firstElementChild) {
     el.innerHTML = '<div class="test-state"><h2></h2></div><div class="reproduccion-visor">' +
+      '<select class="camara-visor" aria-label="Cámara de la repetición"><option value="manual">Manual</option>' +
+      '<option value="cinematica">Cinemática</option><option value="estable">Estable</option></select>' +
       '<div class="velocidad-visor" role="group" aria-label="Velocidad de reproducción">' +
       button('velocidad-normal', 'Normal 1×') + button('velocidad-lenta', 'Lenta ¼×') + '</div>' +
       button('empujar', 'Empujar', '', 'push primary') + '</div>'
+    const select = el.querySelector<HTMLSelectElement>('select')!
+    select.onchange = () => void elegirCamaraVisor(select.value)
   }
-  el.querySelector('h2')!.textContent = fase === 'resultado' ? (sim?.result === 'victoria' ? 'Meta alcanzada' : 'Cadena detenida') :
+  const select = el.querySelector<HTMLSelectElement>('select')!
+  select.value = camaraVisor
+  select.disabled = preparandoVisor || !cargado || fase === 'prueba' && !lectorVisor
+  select.options[1].disabled = document.documentElement.dataset.reducido === 'true'
+  for (const b of interfaz.querySelectorAll<HTMLButtonElement>('.cam-controls button'))
+    b.disabled = !cargado || camaraVisor !== 'manual'
+  el.querySelector('h2')!.textContent = preparandoVisor ? 'Preparando cámara…' : fase === 'resultado' ? (lectorVisor || sim?.result === 'victoria' ? 'Meta alcanzada' : 'Cadena detenida') :
     fase === 'prueba' ? 'Prueba en curso' : 'Solución · Solo lectura'
   el.querySelector('[data-action=velocidad-normal]')!.setAttribute('aria-pressed', String(velocidad === 1))
   el.querySelector('[data-action=velocidad-lenta]')!.setAttribute('aria-pressed', String(velocidad === .25))
@@ -933,7 +1061,7 @@ function bandejaVisor(el: HTMLElement) {
   const principal = el.querySelector<HTMLButtonElement>('.push')!
   principal.dataset.action = accion
   principal.textContent = accion === 'repetir' ? 'Repetir' : accion === 'editar' ? 'Detener' : 'Empujar'
-  principal.disabled = !cargado
+  principal.disabled = !cargado || preparandoVisor
 }
 function bandeja() {
   const el = document.querySelector<HTMLElement>('#bandeja')
@@ -1345,7 +1473,7 @@ function extremosListos() {
   return !creacion || ['inicio', 'meta'].every(id => editor.armado.piezas.some(p => p.id === id))
 }
 function probar(repeticion = false) {
-  if (validando || !extremosListos() || !cargado || (repeticion ? fase !== 'resultado' : fase !== 'edicion')) return
+  if (preparandoVisor || validando || !extremosListos() || !cargado || (repeticion ? fase !== 'resultado' : fase !== 'edicion')) return
   cancelar()
   menuInventario?.cerrar(false)
   ajusteAbierto = false
@@ -1357,11 +1485,22 @@ function probar(repeticion = false) {
     if (!modoRevision) velocidad = 1
   }
   limpiarIntento()
+  if (modoRevision && clipVisor) {
+    lectorVisor = new Lector(clipVisor)
+    pasoVisor = 0
+    ultimaMarca = performance.now()
+    fase = 'prueba'
+    sonido.empezar()
+    bandeja()
+    return
+  }
   sim = new Simulation(nivel, ultimo!, ++numeroIntento)
   sonido.empezar()
   fase = 'prueba'
   antes = sim.poses()
   ahora = sim.poses()
+  if (!modoRevision && contextoDe(nivel) === 'campana' && !grabadas.has(nivel.id))
+    grabacion = { grabador:new Grabador(sim,ahora) }
   inicioReal = performance.now()
   ultimaMarca = inicioReal
   frames = []
@@ -1374,11 +1513,12 @@ function probar(repeticion = false) {
   redibujar(ahora)
 }
 function editar() {
-  if (!sim || !ultimo) return
+  if ((!sim && !lectorVisor) || !ultimo) return
   limpiarIntento()
   editor.armado = structuredClone(ultimo)
   if (!editor.armado.piezas.some(p => p.id === editor.seleccion)) editor.seleccion = null
   fase = 'edicion'
+  if (modoRevision) { pasoVisor = 0; encuadrarVisor() }
   cancelar()
   bandeja()
 }
@@ -1431,6 +1571,7 @@ function mostrarEstadoVisual() {
 function sincronizarRelojYAudio(contextoPerdido = espacio?.contextoPerdido) {
   const visible = !document.hidden && !contextoPerdido && !pausaVisual
   ultimaMarca = 0
+  if (pelicula) { pelicula.sincronizar(visible); return }
   sonido.visible(visible, historialAbierto)
   mesa?.reflejoVisible(visible && !historialAbierto, performance.now())
 }
@@ -1579,6 +1720,7 @@ function confirmarBorrado(id: string, clase: 'mesa' | 'desafio') {
   if (!dialog.open) dialog.showModal()
 }
 async function accionClick(ev: MouseEvent) {
+  if (pelicula) return
   const solicitudAccion = token
   const b = (ev.target as Element).closest<HTMLButtonElement>('button')
   if (!b || b.disabled) return
@@ -1666,6 +1808,7 @@ async function accionClick(ev: MouseEvent) {
     clickDeInicio = { x: ev.clientX, y: ev.clientY, t: ev.timeStamp }
   if (a && accionPartida(a)) return
   switch (a) {
+    case 'pelicula': await iniciarPelicula(); break
     case 'copiar-campana': dialog.close(); await copiarCampana(); break
     case 'crear-desafio': {
       if (!creacion || soloLectura()) break
@@ -1869,7 +2012,9 @@ function fotograma(t: number) {
 function actualizarFotograma(t: number) {
   if (pausaVisual || historialAbierto) return
   if (document.hidden || espacio?.contextoPerdido) return
+  if (pelicula) { pelicula.actualizar(t); return }
   if (!mesa || !cargado) { espacio?.render(t); return }
+  if (fase === 'prueba' && lectorVisor) { actualizarVisor(t); return }
   if (fase === 'prueba' && sim) {
     acumulador += ultimaMarca ? Math.max(0, t - ultimaMarca) * 0.001 * velocidad : 0
     ultimaMarca = t
@@ -1877,7 +2022,8 @@ function actualizarFotograma(t: number) {
     let cayoMeta = false
     acumulador = consumirTiempo(acumulador, perfil.paso, () => {
       antes = ahora
-      for (const e of intento.step()) {
+      const lote = intento.step()
+      for (const e of lote) {
         if (modoQA) eventos.push(e)
         if (eventosSolucion && !victoria)
           eventosSolucion.push({ tipo: e.tipo, a: e.a, b: e.b, paso: e.paso })
@@ -1903,7 +2049,12 @@ function actualizarFotograma(t: number) {
           if (ultimo && (contextoDe(nivel) === 'campana' || reto)) {
             const escenario = nivel, armado = ultimo, fecha = Date.now(), registro = eventosSolucion ?? []
             const origen = origenVictoria(escenario, reto && claveVictoria(reto))
-            guardados.agregar({}, () => archivarVictoria(escenario, origen, armado, registro, fecha),
+            const toma = grabacion
+            if (toma) toma.pendiente = true
+            guardados.agregar({}, async () => {
+              const id = await archivarVictoria(escenario, origen, armado, registro, fecha)
+              if (toma) toma.id = id
+            },
               () => descargarDocumento({ escenario, armado }, escenario.nombre, '.json'))
           }
           sonido.victoria(victoria.primera)
@@ -1912,6 +2063,7 @@ function actualizarFotograma(t: number) {
         }
       }
       ahora = intento.poses()
+      grabacion?.grabador.capturar(intento,ahora,lote)
       mesa!.mostrarEstadosDispositivos(intento.dispositivos.estados)
       return !cayoMeta && !intento.result
     })
@@ -1931,6 +2083,17 @@ function actualizarFotograma(t: number) {
       fase = 'resultado'
       sonido.resultado()
       bandeja()
+      if (grabacion?.pendiente) {
+        const toma = grabacion, escenario = nivel, armado = ultimo!, clip = toma.grabador.finalizar()
+        grabacion = undefined
+        guardados.agregar({}, async () => {
+          if (!toma.id) return
+          await guardarRepeticion(escenario.id,toma.id,clip)
+          grabadas.add(escenario.id)
+          if (!escenario.varianteDe && campana.every(n => preferencias.completados.includes(n.id)))
+            setTimeout(() => { if (sim === intento && fase === 'resultado') void iniciarPelicula(intento) }, 1600)
+        }, () => descargarDocumento({ escenario, armado }, escenario.nombre, '.json'))
+      }
     }
   } else {
     if (fase === 'resultado' && victoria) mesa.actualizarReflejo(t, document.documentElement.dataset.reducido === 'true', true)
@@ -1938,7 +2101,7 @@ function actualizarFotograma(t: number) {
   }
 }
 const controlesCamara = conectarCamara(canvas,
-  () => destino === 'partida' && cargado && !dialog.open && !menuInventario?.bloqueaMesa && !!espacio?.puedeNavegar,
+  () => destino === 'partida' && camaraVisor === 'manual' && cargado && !dialog.open && !menuInventario?.bloqueaMesa && !!espacio?.puedeNavegar,
   () => modoCamara, movimiento => espacio?.mover(movimiento), cancelarParaCamara)
 new MutationObserver(() => { if (dialog.open) controlesCamara.cancelar() })
   .observe(dialog, { attributes: true, attributeFilter: ['open'] })
@@ -1949,7 +2112,11 @@ apariencia(); movimiento(); sonido.actualizar()
 if (modoRevision) void iniciarRevision().catch(error => {
   interfaz.textContent = 'No se pudo abrir la solución. ' + (error as Error).message
 })
-else void inicio()
+else {
+  void inicio()
+  if (preferencias.completados.length)
+    recuperacion = recuperarPeliculas([...preferencias.completados]).catch(() => aviso('No se pudieron recuperar todas las repeticiones.'))
+}
 requestAnimationFrame(fotograma)
 async function iniciarRevision() {
   let n: Nivel
@@ -1965,7 +2132,9 @@ async function iniciarRevision() {
     const escenario = await almacen.leer<Nivel>('escenarios', s.escenario)
     if (!escenario) throw new Error('No se encontró el escenario archivado.')
     n = escenario; armadoRevision = s.armado
-    if (n.perfilFisico !== perfil.id) {
+    const clip = await almacen.leer<Repeticion>('repeticiones',s.id)
+    if (clip?.version === 1) { clipVisor = clip; dirigiendo = await import('./pelicula') }
+    if (!clipVisor && n.perfilFisico !== perfil.id) {
       interfaz.innerHTML = '<h1>' + html(s.nombre) + '</h1><p>El perfil físico ' + html(n.perfilFisico) +
         ' es incompatible con esta versión. Podés consultar el armado.</p><pre></pre>'
       interfaz.querySelector('pre')!.textContent = JSON.stringify(s.armado, null, 2)
@@ -2021,6 +2190,7 @@ if (modoQA)
         estado: () => laboratorioRender?.stats(),
       },
       cargar: cargarFixture,
+      avanzarCine: (segundos: number) => pelicula?.actualizar(performance.now(),segundos),
       avanzarHastaResultado: async () => {
         if (relojControlado) throw new Error('Ya hay un reloj de prueba activo.')
         relojControlado = true
@@ -2039,12 +2209,12 @@ if (modoQA)
       recorridosCable: () => mesa?.recorridosCable(),
       proyectar: (p: Vec3) => mesa?.proyectar(p),
       estado: () => ({
-        fase, destino, vista: espacio?.vista, modoCamara,
+        fase, destino, vista: espacio?.vista, modoCamara, cine:pelicula?.diagnostico(),
         camara: espacio && { proyeccion: espacio.proyeccion, distancia: espacio.camera.position.distanceTo(espacio.vista.centro),
           fov: 'fov' in espacio.camera ? espacio.camera.fov : null },
-        resultado: sim?.result ?? null,
+        resultado: lectorVisor && fase === 'resultado' ? 'victoria' : sim?.result ?? null,
         motivoDetencion: sim?.motivoDetencion ?? null,
-        paso: sim?.tick ?? 0,
+        paso: lectorVisor ? Math.floor(pasoVisor) : sim?.tick ?? 0,
         eventos,
         fps,
         duracion,
@@ -2095,7 +2265,7 @@ function aplicarPerfil() {
   // A local commit acknowledges the current snapshot. Keep focused controls in the DOM.
   if (JSON.stringify(preferencias) === anterior) return
   apariencia(); movimiento(); sonido.actualizar()
-  espacio?.cambiarProyeccion(preferencias.proyeccionCamara)
+  if (!pelicula && camaraVisor === 'manual') espacio?.cambiarProyeccion(preferencias.proyeccionCamara)
   const selectorCamara = dialog.querySelector<HTMLSelectElement>('#pref-camara')
   if (selectorCamara) selectorCamara.value = preferencias.proyeccionCamara
   if(oldVisuales!==preferencias.visuales||oldCalidad!==preferencias.calidadFotorealista)void elegirVisuales(preferencias.visuales)

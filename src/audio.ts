@@ -83,6 +83,7 @@ export class Sonido {
   private pausaIntento = false
   private noise?: AudioBuffer
   private musica?: Musica
+  pelicula(progreso?: number) { this.musica?.pelicula(progreso) }
   private rodando = new Map<string, Ruido>()
   private voces = new Map<OscillatorNode, { parar: () => void; intento: boolean; prioridad: boolean }>()
   private contactos = new Map<string, number>()

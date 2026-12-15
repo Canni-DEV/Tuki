@@ -132,7 +132,8 @@ export class Espacio {
   get enTransicion() { return this.preparandoViaje || !!this.viaje }
   get mesaVisual() { return this.activa }
   contextoPerdido = false
-  private pausasAnimacion = new Set<'contexto' | 'visuales'>()
+  private pausasAnimacion = new Set<'contexto' | 'visuales' | 'cine'>()
+  private enCine = false
   private inicioPausa = 0
   private resizeObserver: ResizeObserver
 
@@ -249,7 +250,8 @@ export class Espacio {
     this.anterior = parada.mesa
   }
 
-  async mostrar(modo: Encuadre, nivel?: Nivel, armado?: Armado): Promise<Mesa | undefined> {
+  async mostrar(modo: Encuadre, nivel?: Nivel, armado?: Armado,
+    cine?: { vista: Vista; estable: boolean; poses: ReturnType<import('./simulation').Simulation['poses']> }): Promise<Mesa | undefined> {
     this.cancelarViaje()
     const solicitud = this.solicitud
     const id = nivel?.id ?? 'inicio'
@@ -265,7 +267,7 @@ export class Espacio {
     }
     const mesa = existente?.mesa ?? guardada ?? (nivel && modulo ? new modulo.Mesa(this, nivel) : undefined)
     const destino: Parada = existente ?? (mesa ? { id, mesa, grupo: mesa.grupo } : await this.prepararPortada())
-    const edicion = modo === 'juego' && !this.esVisor
+    const edicion = modo === 'juego' && !this.esVisor && !cine
     try {
       await mesa?.preparar(armado?.piezas ?? [], edicion, () => solicitud === this.solicitud)
     } catch (e) {
@@ -284,18 +286,21 @@ export class Espacio {
     this.salida = misma ? presentes.find(p => p.id !== id) : origen
     this.actual = destino
     this.encuadre = modo
+    this.enCine = !!cine
     this.automatica = true
     const baseDestino = (existente ?? origen).grupo.position.clone()
     destino.grupo.position.set(0, 0, 0)
     destino.grupo.userData.estacion = destino.grupo.uuid
     this.scene.add(destino.grupo)
     mesa?.dibujar(armado?.piezas ?? [], null, [], null, undefined, armado?.conexiones)
-    const hasta = this.encuadreInicial()
+    if (cine) mesa?.dibujar(armado!.piezas, null, [], null, cine.poses, armado!.conexiones)
+    const hasta = cine?.vista ?? this.encuadreInicial()
+    const giro = Math.atan2(Math.sin(hasta.azimut-desde.azimut),Math.cos(hasta.azimut-desde.azimut))
     if (this.salida) {
       const entrada = limitesDeParada(destino.grupo, this.noche)
       const salida = limitesDeParada(this.salida.grupo, this.noche)
       if (!existente && !misma) {
-        const paso = posicionGrilla(id).sub(posicionGrilla(origen.id))
+        const paso = cine ? ejesVista({ ...desde, azimut:desde.azimut+giro/2 }).derecha : posicionGrilla(id).sub(posicionGrilla(origen.id))
         const aspecto = this.width / this.height
         const local = { ...desde, centro: desde.centro.clone().sub(origen.grupo.position) }
         const separar = () => Math.max(1, escalaParaSalir(local, entrada.visibles, paso, aspecto, this.proyeccion),
@@ -330,9 +335,12 @@ export class Espacio {
       if (solicitud !== this.solicitud) return
       destino.precargaInterrumpida = false
     }
-    if (!this.esVisor && this.lista && !reducido() && !this.pausasAnimacion.size) {
+    if (!this.esVisor && this.lista && !reducido() && !cine?.estable && (cine || !this.pausasAnimacion.size)) {
       await new Promise<void>(fin => {
-        this.viaje = { desde, hasta, inicio: performance.now(), duracion: misma ? 350 : 700, arco: misma ? 0 : .26, fin }
+        const arco = misma ? 0 : cine ? .15 : .26
+        const angulo = Math.hypot(giro,Math.abs(hasta.elevacion-desde.elevacion)+Math.PI*arco)
+        const duracion = cine ? Math.max(1650,1500*angulo/rad(35)) : misma ? 350 : 700
+        this.viaje = { desde, hasta, inicio: performance.now(), duracion, arco, fin }
       })
     } else {
       this.aplicar(hasta)
@@ -419,7 +427,7 @@ export class Espacio {
     return { centro, azimut, elevacion, alto }
   }
 
-  private aplicar(vista: Vista) {
+  aplicar(vista: Vista) {
     this.vista.centro.copy(vista.centro)
     this.vista.azimut = vista.azimut
     this.vista.elevacion = vista.elevacion
@@ -565,6 +573,7 @@ export class Espacio {
     this.height = Math.max(1, Math.round(height))
     this.renderer.setSize(this.width, this.height, false)
     if (!this.actual) return
+    if (this.enCine) { this.aplicar(this.vista); return }
     if (this.viaje) this.viaje.hasta = this.encuadreInicial()
     this.aplicar(this.automatica && !this.viaje ? this.encuadreInicial() : this.acotar(this.vista))
   }
@@ -577,7 +586,7 @@ export class Espacio {
   }
 
   /** Keep presentation time still while a renderer loads, including overlapping context loss. */
-  pausarAnimaciones(paused: boolean, reason: 'contexto' | 'visuales' = 'visuales') {
+  pausarAnimaciones(paused: boolean, reason: 'contexto' | 'visuales' | 'cine' = 'visuales') {
     const now = performance.now()
     if (paused) {
       if (!this.pausasAnimacion.size) this.inicioPausa = now

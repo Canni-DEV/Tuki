@@ -227,6 +227,11 @@ canvas.desplazar-vista { cursor: grab; }
 .active { background: var(--teal) !important; color: var(--cream); }
 .push { flex: none; margin-left: auto; min-height: 52px; padding-inline: 19px; }
 .reproduccion-visor { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.camara-visor {
+  pointer-events: auto; padding: 7px; border-radius: 10px; font: inherit; font-weight: 700;
+  background: var(--campo); color: var(--texto); border: 1px solid var(--line);
+}
+.eleccion:has([data-action=pelicula]) { flex-wrap: wrap; justify-content: center; }
 .velocidad-visor button { padding-inline: 10px; white-space: nowrap; }
 .velocidad-visor button[aria-pressed=true] { border-color: var(--seleccion-borde); }
 .test-state { padding: 9px 14px; min-width: 0; overflow-wrap: anywhere; }

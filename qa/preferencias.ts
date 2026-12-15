@@ -11,7 +11,7 @@ export async function sembrarPreferencias(p: Record<string, unknown>) {
     if (k in p) localStorage.setItem(prefijo + k, JSON.stringify(p[k]))
     else if (!p.parcial) localStorage.removeItem(prefijo + k)
   }
-  const req = indexedDB.open('tuki.v1', 2)
+  const req = indexedDB.open('tuki.v1', 3)
   req.onupgradeneeded = e => window.tukiEsquemaPrueba!(req.result, e.oldVersion)
   await new Promise<void>((resolve,reject) => {
     req.onerror = () => reject(req.error)

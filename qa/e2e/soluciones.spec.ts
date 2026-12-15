@@ -242,9 +242,8 @@ test('revisar y volver a probar A conserva la edición B y el progreso después 
   expect(await page.evaluate(() => window.tukiQA.estado().armado)).toEqual(reanudable)
   await boton(page,'Más acciones').click(); await boton(page,'Mis soluciones').click()
   await historial.getByRole('button',{name:'Más opciones de Mi primera recta'}).click()
-  await historial.getByRole('button',{name:'Borrar',exact:true}).click()
-  await historial.getByRole('button',{name:'Confirmar borrado'}).click()
-  await expect(historial.locator('article')).toHaveCount(0)
+  await expect(historial.getByText('Primera victoria')).toBeVisible()
+  await expect(historial.getByRole('button',{name:'Borrar',exact:true})).toHaveCount(0)
   expect(await page.evaluate(() => window.tukiPrueba.progreso())).toContain('recta')
 })
 
@@ -368,6 +367,11 @@ test('conserva dos soluciones físicas distintas de La recta después de recarga
   expect(desplazamiento).toBeGreaterThan(0)
   expect(await cierre.boundingBox()).toEqual(antes)
   await expect(cierre).toBeInViewport()
+  await entradas.first().getByRole('button',{name:'Más opciones de Solución 2'}).click()
+  await historial.getByRole('button',{name:'Borrar',exact:true}).click()
+  await historial.getByRole('button',{name:'Confirmar borrado'}).click()
+  await expect(entradas).toHaveCount(1)
+  await expect(entradas.getByRole('heading')).toHaveText('Solución 1')
 })
 
 test('una escritura abortada conserva la victoria en sesión y reintenta la solución con el progreso en una sola transacción', async ({ page }) => {

@@ -550,6 +550,36 @@ export class Mesa {
     return this.mallasPuntero
   }
 
+  volumenesDirector(cuerpos: string[]) {
+    const volumenes: import('./director').Volumen[] = []
+    for (const [id, { root }] of [...this.fixed, ...this.placed]) {
+      const caja = new THREE.Box3()
+      for (const mesh of this.collectMeshes(root)) {
+        if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
+        caja.union(mesh.geometry.boundingBox!.clone().applyMatrix4(mesh.matrixWorld))
+      }
+      if (!caja.isEmpty()) volumenes.push({ id, min:caja.min.toArray(), max:caja.max.toArray() })
+      for (const clave of cuerpos) if (clave.startsWith(id+'/')) {
+        const parte = root.getObjectByName(clave.slice(id.length+1))
+        if (!parte) continue
+        const limites = new THREE.Box3().setFromObject(parte)
+        if (!limites.isEmpty()) volumenes.push({ id:clave, min:limites.min.toArray(), max:limites.max.toArray() })
+      }
+    }
+    return volumenes
+  }
+
+  ocultosDirector(origen: THREE.Vector3, objetivos: import('./director').Objetivo[]) {
+    const ray = new THREE.Raycaster()
+    return objetivos.filter(({ id, p }) => {
+      const direccion = new THREE.Vector3(...p).sub(origen)
+      ray.far = direccion.length()
+      ray.set(origen, direccion.normalize())
+      const primero = ray.intersectObjects(this.mallasDeMesa().solidas, false)[0]
+      return primero && primero.object.userData.piece !== id.split('/')[0]
+    }).length
+  }
+
   alturaAnclaCamara(x: number, y: number) {
     this.pointerRay(x, y)
     // Only committed models participate: never ghosts, selection rings or labels.
@@ -895,7 +925,7 @@ export class Mesa {
     })
   }
 
-  mostrarEstadosDispositivos(estados?: ReadonlyMap<string, EstadoDispositivo>) {
+  mostrarEstadosDispositivos(estados?: ReadonlyMap<string, EstadoDispositivo>, mostrarSellos = true) {
     for (const [id, indicador] of this.indicadores) {
       const fase = estados?.get(id)?.fase ?? 'vacio'
       if (indicador.fase === fase) continue
@@ -909,7 +939,7 @@ export class Mesa {
         indicador.sello = undefined
       }
       const texto = simbolosDispositivo[fase]
-      if (texto) {
+      if (texto && mostrarSellos) {
         const sello = crearSello('mando', texto)
         sello.name = 'estado-dispositivo'
         sello.position.set(0, indicador.altura, 0)

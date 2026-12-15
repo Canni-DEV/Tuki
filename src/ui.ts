@@ -106,11 +106,14 @@ function jugar(n?: Nivel) {
   return '<button class="primary jugar" data-action="' + (n ? 'jugar-' + n.id : 'selector') +
     '" aria-label="' + (n ? 'Jugar ' + html(n.nombre) : 'Jugar') + '">' + ico('play') + 'Jugar</button>'
 }
+function accesoPelicula(p: Preferencias) {
+  return campana.every(n => p.completados.includes(n.id)) ? button('pelicula','La vuelta de honor','play') : ''
+}
 export function portada(p: Preferencias) {
   const taller = p.completados.includes('recta')
   return utilidades(p) + '<section class="portada"><h1>' + marca +
     '</h1><nav class="inicio-opciones" aria-label="Inicio">' + jugar(proximo(p)) +
-    '<div class="secundarias">' + button('selector', 'Desafíos', '', 'texto') +
+    accesoPelicula(p) + '<div class="secundarias">' + button('selector', 'Desafíos', '', 'texto') +
     '<button class="texto" data-action="biblioteca"' + (taller ? '' : ' aria-disabled="true"') + '>' +
     (taller ? '' : ico('candado')) + 'Taller libre</button></div></nav></section>'
 }
@@ -137,7 +140,7 @@ export function desafios(p: Preferencias, n: Nivel) {
     (p.completados.includes(n.id) ? ' · Completada' : '') + '</p>' : ''
   return encabezado('Desafíos', p) + '<section class="selector"><div class="eleccion"><h2>' +
     (orden ? orden + ' · ' : '') + html(n.nombre) + '</h2>' + detalle + jugar(n) + variante +
-    button('mis-soluciones', 'Mis soluciones') +
+    button('mis-soluciones', 'Mis soluciones') + accesoPelicula(p) +
     '</div><nav aria-label="Desafíos de campaña" class="atril">' + fichas + '</nav></section>'
 }
 

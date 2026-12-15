@@ -11,4 +11,8 @@ export function actualizarEsquema(db: IDBDatabase, anterior: number) {
     soluciones.createIndex('escenario', 'escenario')
     db.createObjectStore('borradores', { keyPath: 'id' }).createIndex('nivel', 'nivel')
   }
+  if (anterior < 3) {
+    db.createObjectStore('primerasVictorias', { keyPath: 'nivel' })
+    db.createObjectStore('repeticiones')
+  }
 }

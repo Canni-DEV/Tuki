@@ -6,7 +6,9 @@ import type { SimEvent } from './simulation'
 export interface Solucion {
   id: string; origen: string; escenario: string; nombre: string; desafio: string
   fecha: number; armado: Armado
+  primera?: 'original' | 'recuperada'
 }
+export interface PrimeraVictoria { nivel: string; solucion: string; lista: boolean }
 export interface OrigenVictoria { origen: string; escenario: string; marca: string; campana: boolean }
 export function origenVictoria(n: Nivel, reto?: string): OrigenVictoria {
   const origen = reto ? 'taller/' + n.identidad : 'campana/' + n.id
@@ -46,26 +48,38 @@ export async function firmaArmado(armado: Armado, eventos: readonly EventoFisico
 export async function archivarVictoria(n: Nivel, clave: OrigenVictoria, armado: Armado, eventos: EventoFisico[], fecha: number) {
   const id = clave.escenario + '/' + await firmaArmado(armado, eventos)
   const tablaMarca = clave.campana ? 'perfil' : 'victorias'
-  await almacen.transaccion([tablaMarca, 'soluciones', 'escenarios'], 'readwrite', tx => {
+  const reserva = await almacen.transaccion([tablaMarca, 'soluciones', 'escenarios', 'primerasVictorias'], 'readwrite', tx => {
+    let reservada = false
     tx.objectStore(tablaMarca).put(clave.campana ? 'true' : true, clave.marca)
     const soluciones = tx.objectStore('soluciones'), escenarios = tx.objectStore('escenarios')
     const existe = escenarios.getKey(clave.escenario)
     existe.onsuccess = () => { if (existe.result === undefined) escenarios.add(n, clave.escenario) }
-    const previa = soluciones.getKey(id)
+    const primeras = tx.objectStore('primerasVictorias')
+    const primera = clave.campana ? primeras.get(n.id) : undefined
+    const previa = soluciones.get(id)
     previa.onsuccess = () => {
-      if (previa.result !== undefined) return
+      // Las lecturas de esta transacción se resuelven en orden, incluso entre pestañas.
+      const fija = primera && !primera.result
+      if (fija) primeras.add({ nivel: n.id, solucion: id, lista: false } satisfies PrimeraVictoria)
+      reservada = !!fija
+      if (previa.result !== undefined) {
+        if (fija) soluciones.put({ ...previa.result, armado, primera: 'original' })
+        return
+      }
       const contador = ['contador', clave.origen], numero = escenarios.get(contador)
       numero.onsuccess = () => {
         const siguiente = (numero.result ?? 0) + 1
         escenarios.put(siguiente, contador)
         soluciones.add({ id, origen: clave.origen, escenario: clave.escenario,
-          nombre: 'Solución ' + siguiente, desafio: n.nombre, fecha, armado } satisfies Solucion)
+          nombre: 'Solución ' + siguiente, desafio: n.nombre, fecha, armado,
+          ...(fija ? { primera: 'original' as const } : {}) } satisfies Solucion)
       }
     }
-    return () => undefined
+    return () => reservada ? id : undefined
   })
   almacen.avisar()
   if (clave.campana) almacen.avisar('perfil')
+  return reserva
 }
 export function listarSoluciones(origen?: string): Promise<Solucion[]> {
   return almacen.transaccion(['soluciones'], 'readonly', tx => {
@@ -75,18 +89,21 @@ export function listarSoluciones(origen?: string): Promise<Solucion[]> {
   })
 }
 export async function editarSolucion(id: string, nombre: string | null) {
+  let protegida = false
   await almacen.transaccion(['soluciones', 'escenarios'], 'readwrite', tx => {
     const tabla = tx.objectStore('soluciones'), req = tabla.get(id)
     req.onsuccess = () => {
       const entry = req.result as Solucion | undefined
       if (!entry) return
       if (nombre !== null) { tabla.put({ ...entry, nombre }); return }
+      if (entry.primera) { protegida = true; return }
       tabla.delete(id)
       const count = tabla.index('escenario').count(entry.escenario)
       count.onsuccess = () => { if (!count.result) tx.objectStore('escenarios').delete(entry.escenario) }
     }
     return () => undefined
   })
+  if (protegida) throw new Error('La primera victoria está protegida.')
   almacen.avisar()
 }
 

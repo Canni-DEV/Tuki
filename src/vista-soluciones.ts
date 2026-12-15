@@ -97,7 +97,7 @@ export function mostrarHistorial(desafio?: DesafioDelHistorial): Promise<void> {
 
   function ficha(s: Solucion) {
     // Los manejadores de la fila solo necesitan estos datos del armado guardado.
-    const { id, nombre } = s
+    const { id, nombre, primera } = s
     const item = document.createElement('article')
     item.dataset.id = id
     const categoria = s.origen.startsWith('campana/') ? 'Campaña' : 'Taller'
@@ -107,6 +107,11 @@ export function mostrarHistorial(desafio?: DesafioDelHistorial): Promise<void> {
       '<h3>' + html(nombre) + '</h3><p>' + piezas + (piezas === 1 ? ' pieza' : ' piezas') + ' · ' +
       '<time datetime="' + fecha.toISOString() + '">' + fechaCorta(fecha) + '</time></p></div>'
     const acciones = document.createElement('div'), extras = document.createElement('div')
+    if (primera) {
+      const marca = document.createElement('small')
+      marca.textContent = primera === 'original' ? 'Primera victoria' : 'Victoria recuperada'
+      item.querySelector('.solucion-datos')!.append(marca)
+    }
     acciones.className = 'solucion-acciones'; extras.className = 'solucion-gestion'; extras.hidden = true
     const revisar = boton('Revisar', () => {
       viendo = true
@@ -123,7 +128,8 @@ export function mostrarHistorial(desafio?: DesafioDelHistorial): Promise<void> {
       previa?.click()
       opciones.setAttribute('aria-expanded','true')
       extras.hidden = false
-      extras.replaceChildren(boton('Renombrar', renombrar), boton('Borrar', confirmarBorrado))
+      extras.replaceChildren(boton('Renombrar', renombrar))
+      if (!primera) extras.append(boton('Borrar', confirmarBorrado))
       opciones.focus({ preventScroll: true })
     })
     opciones.className = 'icon solucion-opciones'; opciones.innerHTML = ico('mas')

@@ -1,0 +1,73 @@
+.cine {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #11242033, transparent 16%, transparent 80%, #11242033);
+}
+.cine-barra, .cine-titulo {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  background: var(--papel);
+  box-shadow: var(--sombra);
+  border-radius: 16px;
+  width: max-content;
+  max-width: calc(100% - var(--izquierda) - var(--derecha));
+}
+.cine-titulo {
+  top: var(--arriba);
+  padding: 10px 18px;
+  font: 700 clamp(16px, 2vw, 24px)/1.2 var(--title);
+  text-align: center;
+}
+.cine-barra {
+  bottom: var(--abajo);
+  padding: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  transition: opacity .22s;
+}
+.cine-barra[hidden], .cine-titulo[hidden] { display: none; }
+.cine-barra select {
+  pointer-events: auto;
+  border-radius: 10px;
+  padding: 7px;
+  font: inherit;
+  font-weight: 700;
+  background: var(--campo);
+  color: var(--texto);
+  border: 1px solid var(--line);
+}
+.cine-barra.oculta:not(:focus-within) { opacity: 0; visibility: hidden; }
+.cine-titulo.creditos {
+  top: 50%;
+  translate: -50% -50%;
+  padding: clamp(12px,4vh,40px);
+  pointer-events: auto;
+  max-height: 92%;
+  overflow: auto;
+}
+.creditos h1 { font: 850 clamp(42px,9vh,88px)/1 var(--title); letter-spacing: -.055em; }
+.creditos h2 { font-size: .8em; margin-top: 1.4em; }
+.creditos p { font: 500 16px/1.45 'DM Sans', sans-serif; }
+.creditos strong { display: block; margin: 1em auto; color: var(--foco); }
+.creditos div { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.creditos button { font: 700 16px/1.2 'DM Sans', sans-serif; }
+@media (min-aspect-ratio: 4/3) and (min-width: 760px) {
+  .cine-titulo.creditos {
+    left: var(--izquierda);
+    translate: 0 -50%;
+    width: min(28%, 360px);
+    padding: clamp(12px, 2vw, 28px);
+    text-align: left;
+  }
+  .creditos div { justify-content: start; }
+  .creditos button { width: 100%; }
+}
+@media (orientation: portrait) {
+  .cine-titulo.creditos { top: var(--arriba); translate: -50% 0; padding: 14px; }
+  .creditos h1 { font-size: 42px; }
+  .creditos h2, .creditos strong { margin: .5em auto; }
+}
+[data-reducido=true] .cine-barra { transition: none; }
