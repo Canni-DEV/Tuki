@@ -8,6 +8,7 @@ export interface Resumen {
   tipos?: import('./types').TipoColocable[]; secuencias?: boolean
 }
 type Tabla = 'documentos' | 'intentos' | 'victorias' | 'perfil' | 'escenarios' | 'soluciones' | 'borradores'
+  | 'primerasVictorias' | 'repeticiones'
 export class ConflictoGuardado extends Error {
   constructor() { super('El documento cambió en otra pestaña. Volvé a abrirlo antes de borrarlo.') }
 }
@@ -27,7 +28,7 @@ export class Almacen extends EventTarget {
     if (this.db) return Promise.resolve(this.db)
     return this.apertura ??= new Promise<IDBDatabase>((resolve, reject) => {
       let terminado = false
-      const req = indexedDB.open(this.nombre, 2)
+      const req = indexedDB.open(this.nombre, 3)
       req.onupgradeneeded = e => actualizarEsquema(req.result, e.oldVersion)
       const fallar = () => { terminado = true; reject(req.error ?? new Error('El guardado local está ocupado. Volvé a intentar.')) }
       req.onerror = fallar

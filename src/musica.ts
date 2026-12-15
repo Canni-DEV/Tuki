@@ -30,6 +30,8 @@ export class Musica {
   private fallidas = new Set<number>()
   private ajuste: GainNode
   private atenuacion: GainNode
+  private cine?: { audio: HTMLAudioElement; ganancia: GainNode; fuente: MediaElementAudioSourceNode }[]
+  private activa = false
 
   constructor(private ctx: AudioContext, salida: GainNode) {
     this.ajuste = ctx.createGain()
@@ -59,6 +61,15 @@ export class Musica {
     this.visible(!document.hidden)
   }
   visible(visible: boolean) {
+    this.activa = visible
+    if (this.cine) {
+      this.elemento.pause()
+      for (const { audio, ganancia } of this.cine) {
+        if (!visible) audio.pause()
+        else if (audio.paused && ganancia.gain.value > 0) void audio.play().catch(() => {})
+      }
+      return
+    }
     if (!visible) this.elemento.pause()
     else if (this.elemento.paused && this.fallidas.size < pistas.length) {
       // A blocked play can be retried on the next gesture. Media errors advance via the error event.
@@ -72,5 +83,39 @@ export class Musica {
     gain.cancelScheduledValues(ahora)
     gain.setValueAtTime(actual, ahora)
     gain.linearRampToValueAtTime(enPrueba ? 10 ** (-12 / 20) : 1, ahora + (enPrueba ? .15 : .8))
+  }
+
+  pelicula(progreso?: number) {
+    if (progreso === undefined) {
+      if (!this.cine) return
+      for (const { audio, fuente, ganancia } of this.cine) {
+        audio.pause()
+        fuente.disconnect()
+        ganancia.disconnect()
+        audio.removeAttribute('src')
+        audio.load()
+      }
+      this.cine = undefined
+      this.visible(this.activa)
+      return
+    }
+    if (!this.cine) {
+      this.elemento.pause()
+      this.cine = pistas.map(({ archivo }) => {
+        const audio = new Audio(import.meta.env.BASE_URL + 'music/' + encodeURIComponent(archivo))
+        audio.loop = true
+        const fuente = this.ctx.createMediaElementSource(audio), ganancia = this.ctx.createGain()
+        ganancia.gain.value = 0
+        fuente.connect(ganancia).connect(this.atenuacion)
+        return { audio, fuente, ganancia }
+      })
+    }
+    const k = Math.max(0, Math.min(1, (progreso-.48)/.04))*Math.PI/2
+    for (const [i,{ audio,ganancia }] of this.cine.entries()) {
+      const peso = i ? Math.sin(k) : Math.cos(k)
+      const volumen = .76 * peso * 10 ** (pistas[i].ajusteDb/20)
+      ganancia.gain.setTargetAtTime(volumen, this.ctx.currentTime, .06)
+      if (this.activa && peso > .001 && audio.paused) void audio.play().catch(() => {})
+    }
   }
 }

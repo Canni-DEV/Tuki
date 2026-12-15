@@ -93,6 +93,15 @@ export function crearPlan(rutas) {
       continue
     }
     const modulo = /^src\/(.+)\.ts$/.exec(f)?.[1]
+    if (/^(archivo-cine|cine\.worker|director|pelicula|preparar-cine|repeticion)$/.test(modulo) || f === 'src/pelicula.css') {
+      agregar('secuencia final', unit(['cine','camara','soluciones','guardado']), browser(['cine','soluciones','final-campana','audio','victoria']), true)
+      p.compilar = true
+      continue
+    }
+    if (f === 'qa/preferencias.ts') {
+      agregar('perfil de pruebas', unit(['guardado','soluciones']), browser(['persistencia','soluciones','recuperacion','desafios','cine','apariencia','audio']), true)
+      continue
+    }
     if (f === 'src/tendidos-campana.json' || f === 'art/bake_tendidos.mjs') {
       agregar('tendidos de campaña', unit(['cables']), browser(['cables', 'navegacion']), true)
       continue

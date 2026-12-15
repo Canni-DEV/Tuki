@@ -11,6 +11,16 @@ import { archivos, huellaArchivos } from './huellas.mjs'
 import { comprobarInforme, comprobarUnitarias } from './informes.mjs'
 
 const dir = () => mkdtempSync(path.join(tmpdir(), 'tuki-politica-'))
+test('la secuencia final verifica reproducción, perfil y compatibilidad del worker compilado', () => {
+  for (const f of ['archivo-cine.ts','cine.worker.ts','director.ts','pelicula.ts','preparar-cine.ts','repeticion.ts','pelicula.css']) {
+    const p = crearPlan(['src/'+f])
+    assert.equal(p.compilar, true)
+    assert.ok(p.unitarias.some(g => g.archivos.includes('qa/cine.test.ts')))
+    assert.ok(p.navegador.some(g => g.archivos.includes('qa/e2e/cine.spec.ts')))
+    assert.deepEqual(p.proyectos,['chromium','firefox'])
+  }
+  assert.ok(crearPlan(['qa/preferencias.ts']).navegador.some(g => g.archivos.includes('qa/e2e/persistencia.spec.ts')))
+})
 const git = (root, ...args) => execFileSync('git', args, { cwd: root, windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 function repo() {
   const root = dir()

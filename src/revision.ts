@@ -2,6 +2,7 @@ import type { Armado } from './types'
 import { almacen } from './almacen'
 import { Biblioteca } from './biblioteca'
 import { BibliotecaDesafios } from './biblioteca-desafios'
+import { nivelPorId } from './levels'
 
 const fixtures = import.meta.glob<{ default: { armado: Armado } }>('../qa/fixtures/*.json')
 export async function fixture(nombre: string) {
@@ -11,7 +12,7 @@ export async function fixture(nombre: string) {
 }
 export function instalar(api: object) {
   Object.assign(window, { tukiQA: api, tukiRevision: {
-    almacen, mesas: () => new Biblioteca(), desafios: () => new BibliotecaDesafios(),
+    almacen, fixture, nivelPorId, mesas: () => new Biblioteca(), desafios: () => new BibliotecaDesafios(),
   } })
 }
 
